@@ -726,7 +726,7 @@ function ItemsTab({ items, suppliers, onChange }: { items: StockItem[]; supplier
         ))}
         <button className="link" onClick={() => setEdit({ ...edit, purchase_units: [...edit.purchase_units, { name: "", factor: 0 }] })}>+ Add a pack size</button>
         {edit.id && <MergeInto keepName={edit.name} what="item" effect="its stock, purchases, recipes and counts"
-          options={items.filter((i) => i.id !== edit.id && i.unit === edit.unit).map((i) => ({ id: i.id, name: i.name }))}
+          options={items.filter((i) => i.id !== edit.id && i.unit === edit.unit && i.kind === edit.kind).map((i) => ({ id: i.id, name: i.name }))}
           onMerge={async (fromId) => { await api(`/inventory/items/${edit.id}/merge`, { body: { from_id: fromId } }); setEdit(null); onChange(); }} />}
         {edit.id && <label className="toggle"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} /><span>In use</span></label>}
         <ErrorText error={error} />

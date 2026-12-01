@@ -22,6 +22,17 @@ def _refs(db: Session, table: str) -> list[tuple[str, str]]:
     return [(t.strip('"'), col) for t, col in rows]
 
 
+def _json_ids(db: Session, keep: uuid.UUID, drop: uuid.UUID) -> None:
+    """Saved drafts and counts keep ids inside JSON: point those at the kept one too."""
+    for tbl, col in (("scanned_bills", "draft"), ("stock_counts", "lines")):
+        try:
+            with db.begin_nested():
+                db.execute(text(f"update {tbl} set {col} = replace({col}::text, :ds, :ks)::jsonb where {col}::text like :pat"),
+                           {"ds": str(drop), "ks": str(keep), "pat": f"%{drop}%"})
+        except Exception:  # noqa: BLE001 - table not in this edition
+            pass
+
+
 def _move(db: Session, table: str, skip: set[tuple[str, str]], keep: uuid.UUID, drop: uuid.UUID) -> None:
     for tbl, col in _refs(db, table):
         if (tbl, col) in skip:
@@ -40,6 +51,7 @@ def merge_suppliers(db: Session, keep_id: uuid.UUID, drop_id: uuid.UUID) -> Supp
     keep.is_active = True
     db.flush()
     _move(db, "suppliers", set(), keep.id, drop.id)
+    _json_ids(db, keep.id, drop.id)          # a scanned bill still waiting to be checked
     db.execute(text("delete from suppliers where id = :d"), {"d": drop.id})
     db.flush()
     return keep
@@ -55,6 +67,9 @@ def merge_items(db: Session, keep_id: uuid.UUID, drop_id: uuid.UUID) -> StockIte
         names = {"g": "grams", "ml": "ml", "pc": "pieces"}
         raise MergeError(f"{drop.name} is counted in {names[drop.unit]} and {keep.name} in {names[keep.unit]}. "
                          f"Change one so both use the same unit, then merge.")
+    if keep.kind != drop.kind:
+        raise MergeError(f"{drop.name if drop.kind == 'prep' else keep.name} is made here and the other is bought. "
+                         "Only two bought items, or two made-here items, can be merged.")
     k, d = {"k": keep.id, "d": drop.id}, {"d": drop.id}
     # stock on hand: add it up per outlet (weighted average cost)
     for lv in db.query(StockLevel).filter(StockLevel.stock_item_id == drop.id).all():
@@ -102,14 +117,7 @@ def merge_items(db: Session, keep_id: uuid.UUID, drop_id: uuid.UUID) -> StockIte
     db.flush()
     _move(db, "stock_items", {("stock_levels", "stock_item_id")}, keep.id, drop.id)
     relabel_purchases(db, drop.id, keep)
-    # pending scanned bills and past counts keep the id inside their saved lines: point those too
-    for tbl, col in (("scanned_bills", "draft"), ("stock_counts", "lines")):
-        try:
-            with db.begin_nested():
-                db.execute(text(f"update {tbl} set {col} = replace({col}::text, :ds, :ks)::jsonb where {col}::text like :pat"),
-                           {"ds": str(drop.id), "ks": str(keep.id), "pat": f"%{drop.id}%"})
-        except Exception:  # noqa: BLE001 - table not in this edition
-            pass
+    _json_ids(db, keep.id, drop.id)
     db.execute(text("delete from stock_items where id = :d"), d)
     db.flush()
     return keep
