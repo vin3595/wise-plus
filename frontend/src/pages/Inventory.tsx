@@ -308,6 +308,9 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
     }
     setLines((ls) => ls.map((x) => (x.key === k ? { ...x, item: i, unit: i ? (unitsOf(i).some((u) => u.name === x.unit) ? x.unit : unitsOf(i).reduce((a, b) => (b.factor > a.factor ? b : a)).name) : "" } : x)));
   };
+  const unpicked = lines.filter((l) => !l.item && l.billName);
+  /** One tap: every line not in stock yet becomes a new stock item named as on the bill (remembered for next time). */
+  const addAllNew = async () => { for (const l of unpicked) await pickFor(l.key, "_new"); };
   const amount = lines.reduce((s, l) => s + (inputToPaise(l.amount || "0") ?? 0), 0);
   const tax = lines.reduce((s, l) => s + Math.floor(((inputToPaise(l.amount || "0") ?? 0) * Number(l.gst || 0) * 100 + 5000) / 10000), 0);
   const invalid = lines.some((l) => !l.item || parseQty(l.qty) === null || !parseQty(l.qty) || inputToPaise(l.amount || "0") === null);
@@ -369,6 +372,11 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
           <Field label="Bill date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         </div>
         <ItemPicker items={items} onPick={add} placeholder="Add an item from the bill: type milk, sugar…" />
+        {unpicked.length > 0 && (
+          <div className="notice row wrap" role="status">
+            <span>{unpicked.length} item{unpicked.length === 1 ? " isn't" : "s aren't"} in your stock list yet. Pick the matching item for each, or add {unpicked.length === 1 ? "it" : "them all"} as new.</span>
+            <Button onClick={addAllNew} disabled={busy}>Add {unpicked.length === 1 ? "it" : `all ${unpicked.length}`} as new items</Button>
+          </div>)}
         {lines.length > 0 && (
           <table className="table purchase-lines">
             <thead><tr><th>Item</th><th>Quantity</th><th>Amount before GST</th><th>GST %</th><th /></tr></thead>
