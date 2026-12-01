@@ -16,7 +16,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..core.kds import business_date
-from ..core.permissions import Perm
+from ..core.permissions import Perm, Role
 from ..core.stock import (BASE_UNITS, STANDARD_UNITS, M, finds_loop, margin_bp, recipe_cost, reorder_qty, rolled_cost_k, scale,
                           unit_cost_k, value_paise)
 from ..deps import live_check, Auth, ensure_outlet_access, get_db, require
@@ -509,6 +509,37 @@ def cancel_purchase(purchase_id: uuid.UUID, body: CancelIn, auth: Auth = Depends
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say why this bill is being deleted")
     _cancel(db, p, auth, reason, _approver(db, auth, p.outlet_id, body.manager_pin, {}))
     return _purchase_out(db, p)
+
+
+class PurchaseEditIn(PurchaseIn):
+    manager_pin: str | None = Field(default=None, max_length=8)   # staff only; owners and managers don't need one
+
+
+@router.put("/purchases/{purchase_id}")
+def edit_purchase(purchase_id: uuid.UUID, body: PurchaseEditIn, auth: Auth = Depends(require(Perm.inventory_manage)),
+                  db: Session = Depends(get_db)) -> dict:
+    """Correct a saved supplier bill (items, quantities, amounts, supplier, number, date). The old entry is kept,
+    marked 'Edited' with who and when, and its stock comes back out; the corrected bill goes in, all in one step."""
+    p = get_or_404(db, Purchase, purchase_id, "Purchase")
+    ensure_outlet_access(db, auth, p.outlet_id)
+    if p.status == "cancelled":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This bill was deleted or already edited. Open the latest one.")
+    if auth.role in (Role.owner, Role.manager):
+        approver = auth.user_id
+    elif body.manager_pin:
+        approver = _approver(db, auth, p.outlet_id, body.manager_pin, {})
+    else:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "A manager's PIN is needed to change a saved bill")
+    _cancel(db, p, auth, "Edited", approver)
+    data = body.model_dump(exclude={"manager_pin", "id"})
+    data["notes"] = (data.get("notes") or f"Edited from an earlier entry")[:200]
+    out = create_purchase(PurchaseIn(**data), auth, db)
+    # the bill's photo / PDF follows the corrected entry
+    from ..purchases_ai.models import ScannedBill
+    for sb in db.scalars(select(ScannedBill).where(ScannedBill.purchase_id == p.id)):
+        sb.purchase_id = uuid.UUID(out["id"])
+    db.commit()
+    return out
 
 
 # ------------------------------------------------------------------ prep, wastage, counts

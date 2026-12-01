@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Download, FileText, Trash2 } from "lucide-react";
 import { DeleteBillsDialog } from "../components/DeleteBillsDialog";
+import { useNavigate } from "react-router-dom";
 import { api, tokenStore } from "../api";
 import { formatPaise, inputToPaise } from "../money";
 import { Button, Card, ErrorText, Input, Select, useAction } from "../ui";
@@ -24,6 +25,7 @@ function range(k: string): [string, string] {
 
 /** Stock › Purchase bills: every supplier bill in one list, filtered, with totals; delete the ones entered by mistake. */
 export default function PurchaseBills() {
+  const navigate = useNavigate();
   const [preset, setPreset] = useState("this");
   const [[d1, d2], setDates] = useState<[string, string]>(range("this"));
   const [outlet, setOutlet] = useState("");
@@ -141,6 +143,7 @@ export default function PurchaseBills() {
                       <ul className="plain">{p.lines.map((l, i) => (
                         <li key={i}>{l.name} · {Number((l.qty_m / 1000).toFixed(3))} {l.unit} · {formatPaise(l.amount_paise)}{l.gst_bp ? ` + ${l.gst_bp / 100}% GST` : ""}</li>))}</ul>
                       <span className="muted small">Before GST {formatPaise(p.amount_paise)} · GST {formatPaise(p.tax_paise)}{p.notes ? ` · ${p.notes}` : ""}</span>
+                      {p.status === "posted" && <div><button className="link" onClick={() => { try { sessionStorage.setItem("wise-edit-purchase", JSON.stringify(p)); } catch { /* */ } navigate("/stock"); }}>Edit this bill</button></div>}
                       {p.status === "cancelled" && <p className="small deleted-why">Deleted{p.cancelled_at ? ` ${new Date(p.cancelled_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
                         {p.cancelled_by ? ` by ${p.cancelled_by}` : ""}{p.cancel_approved_by && p.cancel_approved_by !== p.cancelled_by ? ` (PIN: ${p.cancel_approved_by})` : ""}{p.cancel_reason ? ` · “${p.cancel_reason}”` : ""}</p>}
                     </td></tr>)}

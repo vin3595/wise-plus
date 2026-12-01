@@ -1449,3 +1449,25 @@ def test_purchases_by_item_report(client):
     row = rep["rows"][0]
     assert row["item"] == "Vanilla bulk" and row["qty"] == "20 l" and row["as_billed"] == "5 tub" and row["bills"] == 2
     assert row["amount_paise"] == 400000 and row["avg_rate"] == "₹200.00 / l"
+
+
+def test_edit_saved_purchase(client):
+    t = signup(client, "pedittest", "9829000091")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "PE"}).json()["id"]
+    milk = client.post("/api/inventory/items", headers=h(tok), json={"name": "Milk", "unit": "ml"}).json()
+    sugar = client.post("/api/inventory/items", headers=h(tok), json={"name": "Sugar", "unit": "g"}).json()
+    p = client.post("/api/inventory/purchases", headers=h(tok), json={"outlet_id": oid, "invoice_no": "A-1", "invoice_date": "2026-11-20",
+                    "lines": [{"stock_item_id": milk["id"], "qty_m": 10_000, "unit": "l", "amount_paise": 60000, "gst_bp": 0}]}).json()
+    e = client.put(f"/api/inventory/purchases/{p['id']}", headers=h(tok), json={"outlet_id": oid, "invoice_no": "A-1", "invoice_date": "2026-11-21",
+                   "lines": [{"stock_item_id": milk["id"], "qty_m": 12_000, "unit": "l", "amount_paise": 72000, "gst_bp": 0},
+                             {"stock_item_id": sugar["id"], "qty_m": 5_000, "unit": "kg", "amount_paise": 22500, "gst_bp": 500}]})
+    assert e.status_code == 200, e.text
+    stock = {r["name"]: r for r in client.get("/api/inventory/stock", headers=h(tok), params={"outlet_id": oid}).json()["items"]}
+    assert stock["Milk"]["qty_m"] == 12_000_000 and stock["Sugar"]["qty_m"] == 5_000_000
+    live = [x for x in client.get("/api/inventory/purchases", headers=h(tok), params={"outlet_id": oid}).json() if x.get("status", "posted") == "posted"]
+    assert len(live) == 1 and live[0]["total_paise"] == 72000 + 22500 + 1125
+    again = client.put(f"/api/inventory/purchases/{p['id']}", headers=h(tok), json={"outlet_id": oid, "invoice_date": "2026-11-21",
+                       "lines": [{"stock_item_id": milk["id"], "qty_m": 1000, "unit": "l", "amount_paise": 100, "gst_bp": 0}]})
+    assert again.status_code == 409

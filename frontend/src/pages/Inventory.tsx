@@ -20,7 +20,7 @@ export interface StockItem {
 }
 interface Supplier { id: string; name: string; phone: string | null; gstin: string | null; is_active: boolean }
 interface Level { id: string; name: string; kind: string; unit: Unit; category: string | null; qty_m?: number; min_level_m?: number; low?: boolean; negative?: boolean; cost_k?: number; value_paise?: number; counted_at: string | null }
-interface PurchaseRow { id: string; supplier: string | null; invoice_no: string | null; invoice_date: string; amount_paise: number; tax_paise: number; total_paise: number; lines: { stock_item_id?: string; name: string; qty_m: number; unit: string }[]; status: string }
+interface PurchaseRow { id: string; outlet_id?: string; supplier: string | null; supplier_id?: string | null; invoice_no: string | null; invoice_date: string; amount_paise: number; tax_paise: number; total_paise: number; lines: { stock_item_id?: string; name: string; qty_m: number; unit: string; amount_paise?: number; gst_bp?: number; bill_name?: string }[]; status: string }
 interface CostRow { variant_id: string; item: string; variant: string; price_paise: number; net_price_paise: number; cost_paise: number | null; margin_bp: number | null; food_cost_bp: number | null; has_recipe: boolean; missing_cost: string[] }
 interface ReorderGroup { supplier_id: string | null; supplier: string; phone: string | null; lines: { stock_item_id: string; name: string; unit: Unit; on_hand_m: number; min_level_m: number; order_m: number; in_purchase_unit: { unit: string; qty: number } | null; daily?: { usual_m: number; basis: string } | null }[] }
 
@@ -53,7 +53,9 @@ export default function Inventory() {
   const costs = can("costing.view");
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState(me?.outlet_id || deviceOutletId || "");
-  const [tab, setTab] = useState<Tab>(!has("stock") ? "purchases" : manage ? "stock" : "count");
+  // "Edit" on Money › Purchase bills hands the bill over here
+  const [editRow] = useState<PurchaseRow | null>(() => { try { const r = sessionStorage.getItem("wise-edit-purchase"); sessionStorage.removeItem("wise-edit-purchase"); return r ? JSON.parse(r) : null; } catch { return null; } });
+  const [tab, setTab] = useState<Tab>(editRow || !has("stock") ? "purchases" : manage ? "stock" : "count");
   const [items, setItems] = useState<StockItem[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [bump, setBump] = useState(0);
@@ -84,7 +86,7 @@ export default function Inventory() {
       )}
       {outletId && tab === "stock" && <StockTab outletId={outletId} costs={costs} bump={bump} onCount={() => setTab("count")} />}
       {outletId && tab === "count" && <CountTab outletId={outletId} items={items} costs={costs} onSaved={reload} />}
-      {outletId && tab === "purchases" && <PurchasesTab outletId={outletId} items={items} suppliers={suppliers} onChange={reload} />}
+      {outletId && tab === "purchases" && <PurchasesTab outletId={outletId} items={items} suppliers={suppliers} onChange={reload} editRow={editRow} />}
       {outletId && tab === "recipes" && <RecipesTab outletId={outletId} items={items} costs={costs} />}
       {outletId && tab === "prep" && <PrepTab outletId={outletId} items={items} costs={costs} onSaved={reload} />}
       {outletId && tab === "reorder" && <ReorderTab outletId={outletId} bump={bump} />}
@@ -250,7 +252,8 @@ const billUnit = (i: StockItem) => (i.purchase_units || []).find((u) => u.name.t
 interface PendingBill { id: string; vendor: string | null; invoice_no: string | null; total_paise: number; lines: number; unmatched: number; created_at: string }
 interface PLine { key: string; item: StockItem | null; qty: string; unit: string; amount: string; gst: string; billName?: string; check?: string | null }
 
-function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: string; items: StockItem[]; suppliers: Supplier[]; onChange: () => void }) {
+function PurchasesTab({ outletId, items, suppliers, onChange, editRow }: { outletId: string; items: StockItem[]; suppliers: Supplier[]; onChange: () => void; editRow?: PurchaseRow | null }) {
+  const [editing, setEditing] = useState<PurchaseRow | null>(null);
   const [list, setList] = useState<PurchaseRow[]>([]);
   const [returning, setReturning] = useState<PurchaseRow | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; invoice_no: string | null } | null>(null);
@@ -296,6 +299,19 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
         amount: l.amount_paise ? paiseToInput(l.amount_paise) : "", gst: String(l.gst_bp / 100), billName: l.bill_name, check: l.check };
     }));
   };
+  /** Edit a saved bill: its details back in the form; saving replaces it (the old one is kept, marked 'Edited'). */
+  const startEdit = (p: PurchaseRow) => {
+    setEditing(p); setSaved(null); setScan(null); setPendingId(null);
+    setSupplierId(p.supplier_id || ""); setNewSupplier(""); setInvoice(p.invoice_no || ""); setDate(p.invoice_date);
+    setLines(p.lines.map((l) => {
+      const item = items.find((i) => i.id === l.stock_item_id) || null;
+      return { key: newId(), item, qty: String(Number((l.qty_m / 1000).toFixed(3))), unit: l.unit, amount: l.amount_paise != null ? paiseToInput(l.amount_paise) : "",
+        gst: String((l.gst_bp || 0) / 100), billName: l.bill_name || (item ? undefined : l.name) };
+    }));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const stopEdit = () => { setEditing(null); setLines([]); setInvoice(""); setSupplierId(""); };
+  useEffect(() => { if (editRow && items.length) startEdit(editRow); }, [editRow, items.length]);   // eslint-disable-line react-hooks/exhaustive-deps
   const pickFor = async (k: string, id: string) => {
     let i = items.find((x) => x.id === id) || null;
     if (id === "_new") {
@@ -323,8 +339,15 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
       if (!newSupplier.trim()) throw new Error("Type the supplier's name");
       sid = (await api<Supplier>("/inventory/suppliers", { body: { name: newSupplier.trim() } })).id;
     }
-    const made = await api<{ id: string }>("/inventory/purchases", { body: { id: newId(), outlet_id: outletId, supplier_id: sid, invoice_no: invoice || null, invoice_date: date,
-      lines: lines.map((l) => ({ stock_item_id: l.item!.id, qty_m: parseQty(l.qty)!, unit: l.unit, amount_paise: inputToPaise(l.amount || "0") ?? 0, gst_bp: Math.round(Number(l.gst || 0) * 100), bill_name: l.billName || null })) } });
+    const body = { outlet_id: editing?.outlet_id || outletId, supplier_id: sid, invoice_no: invoice || null, invoice_date: date,
+      lines: lines.map((l) => ({ stock_item_id: l.item!.id, qty_m: parseQty(l.qty)!, unit: l.unit, amount_paise: inputToPaise(l.amount || "0") ?? 0, gst_bp: Math.round(Number(l.gst || 0) * 100), bill_name: l.billName || null })) };
+    if (editing) {
+      await api(`/inventory/purchases/${editing.id}`, { method: "PUT", body });
+      setSaved(`Bill ${invoice || ""} updated. Stock and supplier dues are corrected.`);
+      setEditing(null); setLines([]); setInvoice(""); setNewSupplier(""); onChange(); load();
+      return;
+    }
+    const made = await api<{ id: string }>("/inventory/purchases", { body: { id: newId(), ...body } });
     setSaved(`Saved. Stock added for ${lines.length} item${lines.length === 1 ? "" : "s"}.`);
     if (pendingId) { await api(`/inventory/purchases/scan/pending/${pendingId}/done`, { body: { purchase_id: made.id } }); setPendingId(null); loadPending(); }
     setLines([]); setInvoice(""); setNewSupplier(""); setScan(null); onChange(); load();
@@ -346,7 +369,7 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
               </li>))}
           </ul>
         </Card>)}
-      <Card title="Enter a supplier's bill" actions={<ScanBill outletId={outletId} onDraft={(d) => { fromScan(d); setPendingId(d.scan_id || null); }} onBatch={loadPending} />}>
+      <Card title={editing ? `Editing bill ${editing.invoice_no || ""} of ${editing.invoice_date}` : "Enter a supplier's bill"} actions={editing ? undefined : <ScanBill outletId={outletId} onDraft={(d) => { fromScan(d); setPendingId(d.scan_id || null); }} onBatch={loadPending} />}>
         {scan && (
           <div className="scan-result">
             {scan.thumbnail && <img src={scan.thumbnail} alt="The scanned bill" className="scan-thumb" />}
@@ -405,7 +428,10 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
         {lines.length > 0 && <p className="right">Before GST {formatPaise(amount)} · GST {formatPaise(tax)} · <strong>Total {formatPaise(amount + tax)}</strong></p>}
         <ErrorText error={error} />
         {saved && <p className="ok">{saved}</p>}
-        <Button disabled={busy || !lines.length || invalid} onClick={save}>Save bill and add stock</Button>
+        <div className="row">
+          <Button disabled={busy || !lines.length || invalid} onClick={save}>{editing ? "Save changes" : "Save bill and add stock"}</Button>
+          {editing && <Button variant="ghost" onClick={stopEdit}>Cancel editing</Button>}
+        </div>
       </Card>
       <Card title="Recent purchases">
         <table className="table">
@@ -417,6 +443,7 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
                 <td className="small">{p.lines.map((l) => `${l.name} ${String(Number((l.qty_m / 1000).toFixed(3)))} ${l.unit}`).join(", ")}</td>
                 <td className="num">{formatPaise(p.total_paise)}</td>
                 <td>{p.status === "cancelled" ? "Cancelled" : <>
+                  <button className="link" onClick={() => startEdit(p)}>Edit</button>{" "}
                   {p.supplier && <button className="link" onClick={() => setReturning(p)}>Return goods</button>}{" "}
                   <button className="link danger" onClick={() => setDeleting(p)}>Delete</button></>}</td>
               </tr>
