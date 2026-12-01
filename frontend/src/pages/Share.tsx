@@ -12,6 +12,7 @@ export default function Share() {
   const [files, setFiles] = useState<File[] | null>(null);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
   const [outlet, setOutlet] = useState("");
+  const [stmt, setStmt] = useState(false);       // "Statement" tapped: supplier's or bank?
   const [done, setDone] = useState<string | null>(null);
   const act = useAction();
 
@@ -44,7 +45,6 @@ export default function Share() {
   });
 
   const petty = () => navigate("/expenses?shared=1");
-  const [stmt, setStmt] = useState(false);
 
   /** The printed daily cash sheet: read it, then open it to check and save. */
   const sheet = () => act.run(async () => {

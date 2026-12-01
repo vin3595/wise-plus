@@ -29,7 +29,7 @@ export default function Sheets() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const load = useCallback(() => api<Row[]>("/daily-sheets").then(setRows), []);
+  const load = useCallback(() => api<Row[]>("/daily-sheets").then(setRows).catch((e) => setError(e instanceof Error ? e.message : "Couldn't load the sheets")), []);
   useEffect(() => { load(); api<Outlet[]>("/tenant/outlets").then((o) => { setOutlets(o); setOutletId((c) => c || o[0]?.id || ""); }); }, [load]);
   const upload = async (f: File) => {
     setBusy(true); setError(null);

@@ -373,6 +373,7 @@ export default function Orders() {
   function ebillAndSave() {
     if (declined || !/^\d{10}$/.test((phone || "").replace(/\D/g, "").slice(-10))) { setError("Enter the customer's mobile number to send the e-bill"); return; }
     if (!off.online) { setError("E-bills need the internet. Use Save & Print"); return; }
+    if (outlet && !outlet.wa_bills) { setError("WhatsApp bills are off for this outlet, so nothing would be sent. Turn them on in Settings › Outlets, or use Save & Print"); return; }
     saveAndPrint(true);
   }
   function saveAndPrint(ebill = false) {

@@ -54,7 +54,7 @@ export default function Inventory() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState(me?.outlet_id || deviceOutletId || "");
   // "Edit" on Money › Purchase bills hands the bill over here
-  const [editRow] = useState<PurchaseRow | null>(() => { try { const r = sessionStorage.getItem("wise-edit-purchase"); sessionStorage.removeItem("wise-edit-purchase"); return r ? JSON.parse(r) : null; } catch { return null; } });
+  const [editRow, setEditRow] = useState<PurchaseRow | null>(() => { try { const r = sessionStorage.getItem("wise-edit-purchase"); sessionStorage.removeItem("wise-edit-purchase"); return r ? JSON.parse(r) : null; } catch { return null; } });
   const [tab, setTab] = useState<Tab>(editRow || !has("stock") ? "purchases" : manage ? "stock" : "count");
   const [items, setItems] = useState<StockItem[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -86,7 +86,7 @@ export default function Inventory() {
       )}
       {outletId && tab === "stock" && <StockTab outletId={outletId} costs={costs} bump={bump} onCount={() => setTab("count")} />}
       {outletId && tab === "count" && <CountTab outletId={outletId} items={items} costs={costs} onSaved={reload} />}
-      {outletId && tab === "purchases" && <PurchasesTab outletId={outletId} items={items} suppliers={suppliers} onChange={reload} editRow={editRow} />}
+      {outletId && tab === "purchases" && <PurchasesTab outletId={outletId} items={items} suppliers={suppliers} onChange={reload} editRow={editRow} onEditUsed={() => setEditRow(null)} />}
       {outletId && tab === "recipes" && <RecipesTab outletId={outletId} items={items} costs={costs} />}
       {outletId && tab === "prep" && <PrepTab outletId={outletId} items={items} costs={costs} onSaved={reload} />}
       {outletId && tab === "reorder" && <ReorderTab outletId={outletId} bump={bump} />}
@@ -252,7 +252,7 @@ const billUnit = (i: StockItem) => (i.purchase_units || []).find((u) => u.name.t
 interface PendingBill { id: string; vendor: string | null; invoice_no: string | null; total_paise: number; lines: number; unmatched: number; created_at: string }
 interface PLine { key: string; item: StockItem | null; qty: string; unit: string; amount: string; gst: string; billName?: string; check?: string | null }
 
-function PurchasesTab({ outletId, items, suppliers, onChange, editRow }: { outletId: string; items: StockItem[]; suppliers: Supplier[]; onChange: () => void; editRow?: PurchaseRow | null }) {
+function PurchasesTab({ outletId, items, suppliers, onChange, editRow, onEditUsed }: { outletId: string; items: StockItem[]; suppliers: Supplier[]; onChange: () => void; editRow?: PurchaseRow | null; onEditUsed?: () => void }) {
   const [editing, setEditing] = useState<PurchaseRow | null>(null);
   const [list, setList] = useState<PurchaseRow[]>([]);
   const [returning, setReturning] = useState<PurchaseRow | null>(null);
@@ -311,7 +311,7 @@ function PurchasesTab({ outletId, items, suppliers, onChange, editRow }: { outle
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const stopEdit = () => { setEditing(null); setLines([]); setInvoice(""); setSupplierId(""); };
-  useEffect(() => { if (editRow && items.length) startEdit(editRow); }, [editRow, items.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editRow && items.length) { startEdit(editRow); onEditUsed?.(); } }, [editRow, items.length]);   // once: not again when the tab is reopened   // eslint-disable-line react-hooks/exhaustive-deps
   const pickFor = async (k: string, id: string) => {
     let i = items.find((x) => x.id === id) || null;
     if (id === "_new") {
