@@ -244,6 +244,8 @@ export function CountTab({ outletId, items, costs, onSaved, kind = "close", titl
 
 const STD: Record<Unit, { name: string; factor: number }[]> = { g: [{ name: "kg", factor: 1000 }], ml: [{ name: "l", factor: 1000 }], pc: [{ name: "dozen", factor: 12 }] };
 const unitsOf = (i: StockItem) => [{ name: i.unit, factor: 1 }, ...STD[i.unit], ...(i.purchase_units || [])];
+/** What a bill line usually counts: the item's own pack (tub, box), else kg / litre / piece. Never a guessed "dozen". */
+const billUnit = (i: StockItem) => (i.purchase_units || []).find((u) => u.name.trim() && u.factor > 0)?.name || ({ g: "kg", ml: "l", pc: "pc" } as const)[i.unit];
 
 interface PendingBill { id: string; vendor: string | null; invoice_no: string | null; total_paise: number; lines: number; unmatched: number; created_at: string }
 interface PLine { key: string; item: StockItem | null; qty: string; unit: string; amount: string; gst: string; billName?: string; check?: string | null }
@@ -263,8 +265,7 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
   useEffect(() => { load(); }, [outletId]);
 
   const add = (i: StockItem) => {
-    const big = unitsOf(i).reduce((a, b) => (b.factor > a.factor ? b : a));
-    setLines((l) => [...l, { key: newId(), item: i, qty: "", unit: big.name, amount: "", gst: "0" }]);
+    setLines((l) => [...l, { key: newId(), item: i, qty: "", unit: billUnit(i), amount: "", gst: "0" }]);
     setSaved(null);
   };
   const set = (k: string, patch: Partial<PLine>) => setLines((l) => l.map((x) => (x.key === k ? { ...x, ...patch } : x)));
@@ -307,7 +308,7 @@ function PurchasesTab({ outletId, items, suppliers, onChange }: { outletId: stri
       if (!made) return;
       i = made; onChange();
     }
-    setLines((ls) => ls.map((x) => (x.key === k ? { ...x, item: i, unit: i ? (unitsOf(i).some((u) => u.name === x.unit) ? x.unit : unitsOf(i).reduce((a, b) => (b.factor > a.factor ? b : a)).name) : "" } : x)));
+    setLines((ls) => ls.map((x) => (x.key === k ? { ...x, item: i, unit: i ? (unitsOf(i).some((u) => u.name === x.unit) ? x.unit : billUnit(i)) : "" } : x)));
   };
   const unpicked = lines.filter((l) => !l.item && l.billName);
   /** One tap: every line not in stock yet becomes a new stock item named as on the bill (remembered for next time). */
