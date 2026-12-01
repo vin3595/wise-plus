@@ -1,3 +1,4 @@
+import MergeInto from "../components/MergeInto";
 import { useEffect, useMemo, useState } from "react";
 import { DeleteBillsDialog } from "../components/DeleteBillsDialog";
 import { api, newId } from "../api";
@@ -696,6 +697,9 @@ function ItemsTab({ items, suppliers, onChange }: { items: StockItem[]; supplier
           </div>
         ))}
         <button className="link" onClick={() => setEdit({ ...edit, purchase_units: [...edit.purchase_units, { name: "", factor: 0 }] })}>+ Add a pack size</button>
+        {edit.id && <MergeInto keepName={edit.name} what="item" effect="its stock, purchases, recipes and counts"
+          options={items.filter((i) => i.id !== edit.id && i.unit === edit.unit).map((i) => ({ id: i.id, name: i.name }))}
+          onMerge={async (fromId) => { await api(`/inventory/items/${edit.id}/merge`, { body: { from_id: fromId } }); setEdit(null); onChange(); }} />}
         {edit.id && <label className="toggle"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} /><span>In use</span></label>}
         <ErrorText error={error} />
         <div className="row"><Button disabled={busy || !edit.name.trim()} onClick={save}>Save</Button><Button variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>

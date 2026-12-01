@@ -276,6 +276,34 @@ def update_supplier(supplier_id: uuid.UUID, body: SupplierIn, auth: Auth = Depen
 
 # ------------------------------------------------------------------ recipes
 
+class MergeIn(BaseModel):
+    from_id: uuid.UUID     # the one that goes away; everything it had moves to the one in the path
+
+
+@router.post("/items/{item_id}/merge")
+def merge_item(item_id: uuid.UUID, body: MergeIn, auth: Auth = Depends(require(Perm.inventory_manage)), db: Session = Depends(get_db)) -> dict:
+    """Two stock items that are the same thing: stock, purchases, recipes and counts move to this one; the other goes."""
+    from ..services.merge import MergeError, merge_items
+    try:
+        kept = merge_items(db, item_id, body.from_id)
+    except MergeError as e:
+        raise HTTPException(400, str(e)) from e
+    db.commit()
+    return _item_out(kept, True)
+
+
+@router.post("/suppliers/{supplier_id}/merge")
+def merge_supplier(supplier_id: uuid.UUID, body: MergeIn, auth: Auth = Depends(require(Perm.inventory_manage)), db: Session = Depends(get_db)) -> dict:
+    """Two suppliers that are the same business: bills, payments and dues move to this one; the other goes."""
+    from ..services.merge import MergeError, merge_suppliers
+    try:
+        kept = merge_suppliers(db, supplier_id, body.from_id)
+    except MergeError as e:
+        raise HTTPException(400, str(e)) from e
+    db.commit()
+    return {"id": str(kept.id), "name": kept.name}
+
+
 @router.get("/recipes")
 def all_recipes(auth: Auth = Depends(require(Perm.inventory_manage)), db: Session = Depends(get_db)) -> dict:
     """Every recipe, keyed "variant:<id>", "addon:<id>", "prep:<id>"."""

@@ -3,6 +3,7 @@ import { api } from "../api";
 import { formatPaise, inputToPaise } from "../money";
 import { useSession } from "../session";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
+import MergeInto from "../components/MergeInto";
 import { StatementUpload, StatementView, type StatementResult } from "../components/StatementCheck";
 
 interface Bal { supplier_id: string; name: string; opening_paise: number; bills_paise: number; paid_paise: number; balance_paise: number;
@@ -46,7 +47,8 @@ export default function Dues() {
           <span className="muted small">Upload a supplier's ledger: see which of their bills are in the POS and add their payments.</span>
         </div>)}
       {check ? <StatementView res={check.res} file={check.file} onBack={() => setCheck(null)} onChange={(res) => { setCheck({ ...check, res }); load(); }} />
-      : sel ? <Statement bal={sel} canPay={can("inventory.manage")} onBack={() => setOpen(null)} onChange={load} /> : (
+      : sel ? <Statement bal={sel} canPay={can("inventory.manage")} onBack={() => setOpen(null)} onChange={load}
+        others={(rows || []).filter((r) => r.supplier_id !== sel.supplier_id).map((r) => ({ id: r.supplier_id, name: r.name }))} /> : (
         <Card title="By supplier">
           {rows.length === 0 ? <p className="muted">No suppliers yet. Add them under Stock › Suppliers, or scan a bill.</p> : (
             <table className="table">
@@ -66,7 +68,7 @@ export default function Dues() {
   );
 }
 
-function Statement({ bal, canPay, onBack, onChange }: { bal: Bal; canPay: boolean; onBack: () => void; onChange: () => void }) {
+function Statement({ bal, canPay, onBack, onChange, others }: { bal: Bal; canPay: boolean; onBack: () => void; onChange: () => void; others: { id: string; name: string }[] }) {
   const [st, setSt] = useState<{ balance_paise: number; entries: Entry[] } | null>(null);
   const [form, setForm] = useState<null | "payment" | "opening" | "debit_note" | "credit_note">(null);
   const { run, error } = useAction();
@@ -85,6 +87,8 @@ function Statement({ bal, canPay, onBack, onChange }: { bal: Bal; canPay: boolea
           <Button variant="ghost" onClick={() => setForm("debit_note")}>Debit note</Button>
           <Button variant="ghost" onClick={() => setForm("credit_note")}>Their credit note</Button>
         </div>)}
+      {canPay && <MergeInto keepName={bal.name} what="supplier" options={others} effect="all its bills, payments and dues"
+        onMerge={async (fromId) => { await api(`/inventory/suppliers/${bal.supplier_id}/merge`, { body: { from_id: fromId } }); load(); onChange(); }} />}
       {form && <EntryForm kind={form} supplierId={bal.supplier_id} onDone={() => { setForm(null); load(); onChange(); }} onCancel={() => setForm(null)} />}
       <ErrorText error={error} />
       {!st ? <p className="muted">Loading…</p> : st.entries.length === 0 ? <p className="muted">Nothing yet.</p> : (

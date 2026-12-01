@@ -1395,3 +1395,34 @@ def test_pos_import_flow(client):
     assert len(hist) == 1 and hist[0]["bills"] == 3
     assert client.delete(f"/api/pos-import/{hist[0]['id']}", headers=h(tok)).json() == {"removed": 3}
     assert client.get("/api/reports/summary", headers=h(tok), params=q).json()["bills"] == 0
+
+
+def test_merge_suppliers_and_stock_items(client):
+    t = signup(client, "mergetest", "9829000088")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "MG"}).json()["id"]
+    mk = lambda body: client.post("/api/inventory/items", headers=h(tok), json=body).json()  # noqa: E731
+    a = mk({"name": "Amul Butter", "unit": "g"})
+    b = mk({"name": "Amul Butter 500g", "unit": "g", "purchase_units": [{"name": "pack", "factor": 500}]})
+    cups = mk({"name": "Cups", "unit": "pc"})
+    s1 = client.post("/api/inventory/suppliers", headers=h(tok), json={"name": "Mutha Provision"}).json()
+    s2 = client.post("/api/inventory/suppliers", headers=h(tok), json={"name": "MUTHA PROVISION & GENERAL STORE", "gstin": "08ABCDE1234F1Z5"}).json()
+    for sup, item, amt in ((s1, a, 50000), (s2, b, 30000)):
+        r = client.post("/api/inventory/purchases", headers=h(tok), json={"outlet_id": oid, "supplier_id": sup["id"], "invoice_date": "2026-11-20",
+                        "lines": [{"stock_item_id": item["id"], "qty_m": 1_000_000, "unit": "g", "amount_paise": amt, "gst_bp": 0}]})
+        assert r.status_code == 201, r.text
+    bad = client.post(f"/api/inventory/items/{a['id']}/merge", headers=h(tok), json={"from_id": cups["id"]})
+    assert bad.status_code == 400 and "grams" in bad.json()["detail"]
+    r = client.post(f"/api/inventory/items/{a['id']}/merge", headers=h(tok), json={"from_id": b["id"]})
+    assert r.status_code == 200, r.text
+    stock = {x["name"]: x for x in client.get("/api/inventory/stock", headers=h(tok), params={"outlet_id": oid}).json()["items"]}
+    assert stock["Amul Butter"]["qty_m"] == 2_000_000 and "Amul Butter 500g" not in stock
+    names = [i["name"] for i in client.get("/api/inventory/items", headers=h(tok)).json()]
+    assert "Amul Butter 500g" not in names
+    r = client.post(f"/api/inventory/suppliers/{s1['id']}/merge", headers=h(tok), json={"from_id": s2["id"]})
+    assert r.status_code == 200, r.text
+    sups = client.get("/api/inventory/suppliers", headers=h(tok)).json()
+    assert [s["name"] for s in sups] == ["Mutha Provision"] and sups[0]["gstin"] == "08ABCDE1234F1Z5"
+    dues = client.get("/api/ledger/suppliers?all=true", headers=h(tok)).json()
+    assert dues["total_paise"] == 80000
