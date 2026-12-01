@@ -246,6 +246,9 @@ def update_item(item_id: uuid.UUID, body: StockItemIn, auth: Auth = Depends(requ
     it.purchase_units = [u.model_dump() for u in body.purchase_units] or None
     it.locations = _places(body.locations)
     db.flush()
+    if it.name != before.get("name"):
+        from ..services.merge import relabel_purchases
+        relabel_purchases(db, it.id, it)       # past purchases show (and report) under the new name
     audit.record(db, auth.tenant_id, auth.user_id, "update", "stock_item", it.id, before, audit.snapshot(it))
     return _item_out(it, True)
 

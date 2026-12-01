@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..models import StockItem, StockLevel, Supplier
+from ..models import Purchase, StockItem, StockLevel, Supplier
 
 
 class MergeError(ValueError):
@@ -101,6 +101,7 @@ def merge_items(db: Session, keep_id: uuid.UUID, drop_id: uuid.UUID) -> StockIte
         keep.barcode = b
     db.flush()
     _move(db, "stock_items", {("stock_levels", "stock_item_id")}, keep.id, drop.id)
+    relabel_purchases(db, drop.id, keep)
     # pending scanned bills and past counts keep the id inside their saved lines: point those too
     for tbl, col in (("scanned_bills", "draft"), ("stock_counts", "lines")):
         try:
@@ -112,3 +113,21 @@ def merge_items(db: Session, keep_id: uuid.UUID, drop_id: uuid.UUID) -> StockIte
     db.execute(text("delete from stock_items where id = :d"), d)
     db.flush()
     return keep
+
+
+def relabel_purchases(db: Session, old_id: uuid.UUID, item: StockItem) -> int:
+    """Saved purchase lines carry the item's id and name: point them at this item, under its current name
+    (the name as printed on the bill stays in bill_name)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm.attributes import flag_modified
+    n = 0
+    for p in db.scalars(select(Purchase).where(Purchase.lines.contains([{"stock_item_id": str(old_id)}]))):
+        lines = [dict(ln) for ln in p.lines]
+        for ln in lines:
+            if ln.get("stock_item_id") == str(old_id):
+                ln["stock_item_id"], ln["name"] = str(item.id), item.name
+                n += 1
+        p.lines = lines
+        flag_modified(p, "lines")
+    db.flush()
+    return n

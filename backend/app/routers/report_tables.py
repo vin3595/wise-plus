@@ -764,12 +764,13 @@ def purchase_items(c: Ctx) -> Table:
         Col("tax_paise", "GST", "money", True), Col("total_paise", "Total", "money", True)],
         note="Supplier bills entered under Stock > Purchases, by bill date. Cancelled entries are left out.")
     sups = {s_.id: s_.name for s_ in c.db.scalars(select(Supplier))}
+    now = {str(i.id): i.name for i in c.db.scalars(select(StockItem))}     # today's name, after renames and merges
     per: dict = {}
     for p in c.db.scalars(select(Purchase).where(Purchase.outlet_id.in_(c.outlets), Purchase.invoice_date >= c.d1,
                                                  Purchase.invoice_date <= c.d2, Purchase.status == "posted")):
         for ln in p.lines or []:
             k = ln.get("stock_item_id") or ln.get("name")
-            r = per.setdefault(k, {"name": ln.get("name") or "?", "unit": ln.get("base_unit") or "pc", "base": 0, "packs": defaultdict(int),
+            r = per.setdefault(k, {"name": now.get(ln.get("stock_item_id") or "") or ln.get("name") or "?", "unit": ln.get("base_unit") or "pc", "base": 0, "packs": defaultdict(int),
                                    "bills": set(), "sups": set(), "amount": 0, "tax": 0})
             r["base"] += int(ln.get("base_m") or 0)
             r["packs"][ln.get("unit") or ""] += int(ln.get("qty_m") or 0)

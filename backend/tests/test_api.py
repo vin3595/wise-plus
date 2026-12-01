@@ -1420,6 +1420,13 @@ def test_merge_suppliers_and_stock_items(client):
     assert stock["Amul Butter"]["qty_m"] == 2_000_000 and "Amul Butter 500g" not in stock
     names = [i["name"] for i in client.get("/api/inventory/items", headers=h(tok)).json()]
     assert "Amul Butter 500g" not in names
+    # both bills now count under the kept item, and a rename shows in the report too
+    upd = client.patch(f"/api/inventory/items/{a['id']}", headers=h(tok), json={"name": "Butter (Amul)", "unit": "g"})
+    assert upd.status_code == 200, upd.text
+    rep = client.get("/api/reports/r/purchase_items", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()
+    assert [(r_["item"], r_["qty"], r_["bills"]) for r_ in rep["rows"]] == [("Butter (Amul)", "2 kg", 2)]
+    allp = client.get("/api/inventory/purchases", headers=h(tok), params={"outlet_id": oid}).json()
+    assert {ln["name"] for p_ in allp for ln in p_["lines"]} == {"Butter (Amul)"}
     r = client.post(f"/api/inventory/suppliers/{s1['id']}/merge", headers=h(tok), json={"from_id": s2["id"]})
     assert r.status_code == 200, r.text
     sups = client.get("/api/inventory/suppliers", headers=h(tok)).json()
