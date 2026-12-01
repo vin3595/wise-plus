@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
@@ -16,6 +17,7 @@ export default function Leads() {
   const [state, setState] = useState("");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  useBack(!!open, () => setOpen(null));
   const [adding, setAdding] = useState(false);
   const act = useAction();
   const load = useCallback(() => {

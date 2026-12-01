@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { formatPaise, inputToPaise, paiseToInput } from "../money";
@@ -26,6 +27,7 @@ export default function Customers() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("spent");
   const [open, setOpen] = useState<Cust | null>(null);
+  useBack(!!open, () => setOpen(null));
   const { busy, error, run } = useAction();
 
   const fill = (x: Rules) => { setR(x); setF({ earn: pct(x.earn_bp), min: paiseToInput(x.min_bill_paise), rmin: paiseToInput(x.redeem_min_paise), rmax: pct(x.max_redeem_bp), exp: String(x.expiry_days),

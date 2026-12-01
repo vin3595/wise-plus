@@ -935,9 +935,9 @@ body.screen-dark .powered { color: #6f6684; }
   .brand-mark { min-width: 0; flex: 1; }
   .brand-mark strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .main { padding-left: 0.75rem; padding-right: 0.75rem; }
-  /* wide tables scroll inside themselves instead of pushing the page sideways */
-  table.table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table.table th, table.table td { white-space: nowrap; }
+  /* the permission grid stays a grid and scrolls inside itself */
+  table.table.access { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.table.access th, table.table.access td { white-space: nowrap; }
   .card { max-width: 100%; }
   .pos-grid, .shell .pos .pos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shell .pos .tile-name { font-size: 1rem; }
@@ -1177,3 +1177,37 @@ button.held-main { cursor: pointer; }
 .r-payqr img, .r-payqr svg, .r-payqr canvas { display: block; margin: 1.5mm auto; }
 .ebill-btn { min-height: 3.3rem; white-space: nowrap; }
 .merge-box { display: grid; gap: .5rem; padding: .75rem; border: 1px dashed var(--line); border-radius: 10px; margin: .5rem 0; }
+
+
+/* Phones: each table row becomes a small card, every value with its column name beside it (labels come from
+   tableLabels.ts), so nothing hides past the right edge and the Edit buttons are always in reach. */
+@media (max-width: 759px) {
+  table.table.stack-sm:not(.access) { display: block; border: 0; }
+  table.table.stack-sm:not(.access) thead { display: none; }
+  table.table.stack-sm:not(.access) tbody, table.table.stack-sm:not(.access) tfoot, table.table.stack-sm:not(.access) tr { display: block; width: 100%; }
+  table.table.stack-sm:not(.access) tr { border: 1px solid var(--line); border-radius: 12px; padding: 0.35rem 0.75rem; margin: 0 0 0.6rem; background: var(--card); }
+  table.table.stack-sm:not(.access) tr:last-child td, table.table.stack-sm:not(.access) td { border-bottom: 0; }
+  table.table.stack-sm:not(.access) td { display: flex; align-items: center; justify-content: space-between; gap: 0.9rem; padding: 0.4rem 0 !important;
+    white-space: normal !important; min-width: 0 !important; text-align: right; overflow-wrap: anywhere; }
+  table.table.stack-sm:not(.access) td + td { border-top: 1px dashed var(--line); }
+  table.table.stack-sm:not(.access) td::before { content: attr(data-label); flex: 0 0 auto; max-width: 45%; text-align: left; color: var(--ink-2); font-size: 0.82rem; font-weight: 600; }
+  table.table.stack-sm:not(.access) td[data-label=""]::before, table.table.stack-sm:not(.access) td:not([data-label])::before { content: none; }
+  table.table.stack-sm:not(.access) td[data-label=""], table.table.stack-sm:not(.access) td:not([data-label]) { justify-content: flex-start; text-align: left; }
+  table.table.stack-sm:not(.access) td.actions, table.table.stack-sm:not(.access) td.row { justify-content: flex-end; flex-wrap: wrap; }
+  table.table.stack-sm:not(.access) td > input, table.table.stack-sm:not(.access) td > select, table.table.stack-sm:not(.access) td > .select-wrap { max-width: 60%; }
+  table.table.stack-sm:not(.access) tr.group, table.table.stack-sm:not(.access) tr.total { background: var(--bg); }
+  table.table.stack-sm:not(.access) td.pick { justify-content: flex-start; }
+}
+
+/* Big amounts shrink to fit their tile instead of running out of it */
+.stat, .today > div, .kpis > div { min-width: 0; container-type: inline-size; }
+html .shell .stat strong, html .shell .today strong, .stat strong, .today strong { font-size: min(1.75rem, 13.5cqi); white-space: nowrap; overflow: hidden; display: block; }
+html .shell .kpis strong, .kpis strong { font-size: min(1.15rem, 11cqi); white-space: nowrap; overflow: hidden; display: block; }
+/* two amounts in one tile ("+₹0 / −₹0") may wrap between them, never inside a number */
+.stat strong:has(> wbr), .stat strong.two { white-space: normal; }
+
+/* Branding › "Show all text in CAPITAL LETTERS": the staff app only. What people type, printed bills and customer
+   pages stay as they are. */
+html.caps .shell, html.caps .drawer, html.caps .modal-back, html.caps .modal { text-transform: uppercase; }
+html.caps :is(.shell, .drawer, .modal) :is(button, select, a, label, .btn, ::placeholder) { text-transform: uppercase; }
+html.caps .shell :is(input, textarea), html.caps .modal :is(input, textarea), html.caps #print-root, html.caps .receipt { text-transform: none; }

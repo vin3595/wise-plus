@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useSession } from "../session";
@@ -30,6 +31,7 @@ export default function Kitchen() {
   const kioskUrl = (o: Outlet) => `${location.origin}/kiosk/${o.qr_key}`;
   const [sheet, setSheet] = useState<Outlet | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  useBack(!!editing, () => setEditing(null));
   const [armed, setArmed] = useState<string | null>(null); // two taps to make a new link
   const printUrl = (o: Outlet) => `${location.origin}/print/${o.print_key}`;
   const saveOutlet = (o: Outlet, patch: Partial<Outlet>) => run(async () => {

@@ -23,7 +23,7 @@ def _branding(login_id: str) -> PublicBranding:
             select(Brand).where(Brand.tenant_id == tenant.id, Brand.is_active).order_by(Brand.name)))
         return PublicBranding(
             login_id=tenant.login_id, name=tenant.name, app_name=tenant.app_name or tenant.name,
-            logo_url=tenant.logo_url, primary_color=tenant.primary_color, ui_theme=tenant.ui_theme,
+            logo_url=tenant.logo_url, primary_color=tenant.primary_color, ui_theme=tenant.ui_theme, ui_caps=tenant.ui_caps,
             show_powered_by=tenant.show_powered_by or tenant.plan != "chain",
             brands=[BrandOut.model_validate(b) for b in brands],
         )

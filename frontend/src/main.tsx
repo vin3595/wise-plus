@@ -8,6 +8,7 @@ import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "./styles.css";
+import { startTableLabels } from "./tableLabels";
 import "./theme.css";
 import "./shell.css";
 import { startHaptics } from "./haptics";
@@ -30,3 +31,5 @@ createRoot(document.getElementById("root")!).render(
     </BrowserRouter>
   </StrictMode>
 );
+
+startTableLabels();

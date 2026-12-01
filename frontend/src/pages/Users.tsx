@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useSession } from "../session";
@@ -16,6 +17,7 @@ export default function Users() {
   const [users, setUsers] = useState<User[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null);
+  useBack(!!editing, () => setEditing(null));
   const [pinFor, setPinFor] = useState<User | null>(null);
   const { busy, error, run } = useAction();
   const roles: Role[] = me?.user.role === "owner" ? ["owner", "manager", "cashier", "captain", "kitchen"] : ["cashier", "captain", "kitchen"];

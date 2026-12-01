@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Brand, OrderType, Outlet } from "../types";
@@ -30,6 +31,7 @@ export default function Outlets() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null);
+  useBack(!!editing, () => setEditing(null));
   const { busy, error, run } = useAction();
 
   const load = async () => {

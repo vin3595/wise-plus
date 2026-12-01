@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { bpToPercent } from "../money";
@@ -9,6 +10,7 @@ const pctToBp = (s: string) => Math.round(Number(s || "0") * 100);
 export default function TaxGroups() {
   const [groups, setGroups] = useState<TaxGroup[]>([]);
   const [editing, setEditing] = useState<TaxGroup | "new" | null>(null);
+  useBack(!!editing, () => setEditing(null));
   const load = () => api<TaxGroup[]>("/menu/tax-groups").then(setGroups);
   useEffect(() => { load(); }, []);
 

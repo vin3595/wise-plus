@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import MergeInto from "../components/MergeInto";
 import { useEffect, useMemo, useState } from "react";
 import { DeleteBillsDialog } from "../components/DeleteBillsDialog";
@@ -672,6 +673,7 @@ const blank = (): StockItem => ({ id: "", name: "", kind: "raw", unit: "g", cate
 
 function ItemsTab({ items, suppliers, onChange }: { items: StockItem[]; suppliers: Supplier[]; onChange: () => void }) {
   const [edit, setEdit] = useState<StockItem | null>(null);
+  useBack(!!edit, () => setEdit(null));
   const [min, setMin] = useState(""), [re, setRe] = useState(""), [yld, setYld] = useState(""), [places, setPlaces] = useState("");
   const [q, setQ] = useState("");
   const { busy, error, run } = useAction();

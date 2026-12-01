@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -12,6 +13,7 @@ export default function MenuEditor() {
   const [menu, setMenu] = useState<BrandMenu | null>(null);
   const [catId, setCatId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Item | "new" | null>(null);
+  useBack(!!editing, () => setEditing(null));
   const [search, setSearch] = useState("");
   // Delete: tick items (or tap Delete on one), confirm, and get an Undo for the last delete.
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -283,6 +285,7 @@ function ItemForm({ menu, brandId, item, defaultCategory, onDone }: {
 
 function AddonGroups({ menu, brandId, reload }: { menu: BrandMenu; brandId: string; reload: () => Promise<void> }) {
   const [editing, setEditing] = useState<AddonGroup | "new" | null>(null);
+  useBack(!!editing, () => setEditing(null));
   return (
     <Card title="Add-on groups" actions={!editing && <Button variant="ghost" onClick={() => setEditing("new")}>New group</Button>}>
       {editing && <AddonGroupForm brandId={brandId} group={editing === "new" ? null : editing} onDone={async () => { setEditing(null); await reload(); }} />}

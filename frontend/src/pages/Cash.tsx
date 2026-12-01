@@ -44,7 +44,7 @@ export default function Cash() {
         <div className="stat"><span>Shifts open now</span><strong>{open.length}</strong></div>
         <div className="stat"><span>Opening cash</span><strong>{formatPaise(sum((s) => s.opening_cash_paise))}</strong></div>
         <div className="stat"><span>Cash sales</span><strong>{formatPaise(sum((s) => s.cash_sales_paise))}</strong></div>
-        <div className="stat"><span>Cash in / out</span><strong>+{formatPaise(sum((s) => s.cash_in_paise))} / −{formatPaise(sum((s) => s.cash_out_paise))}</strong></div>
+        <div className="stat"><span>Cash in / out</span><strong className="two">+{formatPaise(sum((s) => s.cash_in_paise))} / −{formatPaise(sum((s) => s.cash_out_paise))}</strong></div>
         <div className="stat"><span>Should be in drawers</span><strong>{formatPaise(sum((s) => (s.status === "open" ? s.expected_cash_paise : s.counted_cash_paise ?? s.expected_cash_paise)))}</strong></div>
         <div className="stat"><span>Differences at close</span><strong className={sum((s) => s.variance_paise) ? "error" : "ok"}>{formatPaise(sum((s) => s.variance_paise))}</strong></div>
       </div>

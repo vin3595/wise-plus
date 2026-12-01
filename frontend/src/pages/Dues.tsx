@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { formatPaise, inputToPaise } from "../money";
@@ -21,6 +22,7 @@ export default function Dues() {
   const [rows, setRows] = useState<Bal[] | null>(null);
   const [total, setTotal] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  useBack(!!open, () => setOpen(null));
   // A statement checked here, or one the bill scanner recognised (Stock › Purchases hands it over).
   const [check, setCheck] = useState<{ res: StatementResult; file: File | null } | null>(() => {
     try {
@@ -71,6 +73,7 @@ export default function Dues() {
 function Statement({ bal, canPay, onBack, onChange, others }: { bal: Bal; canPay: boolean; onBack: () => void; onChange: () => void; others: { id: string; name: string }[] }) {
   const [st, setSt] = useState<{ balance_paise: number; entries: Entry[] } | null>(null);
   const [form, setForm] = useState<null | "payment" | "opening" | "debit_note" | "credit_note">(null);
+  useBack(!!form, () => setForm(null));
   const { run, error } = useAction();
   const load = useCallback(() => api<{ balance_paise: number; entries: Entry[] }>(`/ledger/suppliers/${bal.supplier_id}`).then(setSt), [bal.supplier_id]);
   useEffect(() => { load(); }, [load]);

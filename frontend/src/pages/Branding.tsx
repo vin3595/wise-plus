@@ -48,6 +48,8 @@ export default function Branding() {
       </Card>
       <Card title="Look of the app">
         <p className="muted small">For the staff screens: counter, kitchen, setup. Your logo and brand colour stay in every look. Customer screens and printed bills don't change.</p>
+        <Toggle checked={!!t?.ui_caps} label="Show all text in CAPITAL LETTERS (what you type stays as you type it)"
+          onChange={(v) => look.run(async () => afterChange(await api<Tenant>("/tenant/branding", { method: "PATCH", body: { ui_caps: v } })))} />
         <div className="theme-picks">
           {THEMES.map((th) => (
             <button key={th.id} type="button" className={`theme-pick ${(t?.ui_theme || "ease") === th.id ? "on" : ""}`} aria-pressed={(t?.ui_theme || "ease") === th.id}

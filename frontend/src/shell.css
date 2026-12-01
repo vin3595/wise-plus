@@ -415,3 +415,8 @@ tr.cancelled td .small { text-decoration: none; }
 .wa-warn { margin: 0.3rem 0; font-size: 0.85rem; color: var(--berry, #be123c); font-weight: 600; }
 .side-ver { display: block; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .side-narrow .side-ver { display: none; }
+
+/* ‹ Back in the top bar: always a way back to the list or the previous screen */
+.back-btn { display: inline-flex; align-items: center; gap: 0.1rem; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 650; padding: 0.35rem 0.4rem 0.35rem 0.1rem; border-radius: 8px; cursor: pointer; flex: none; }
+.back-btn:hover { background: var(--bg); }
+@media (max-width: 759px) { .back-label { display: none; } .topbar:has(.back-btn) .brand-mark strong { display: none; } }

@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScanLine } from "lucide-react";
 import { api, tokenStore } from "../api";
@@ -24,6 +25,7 @@ export default function Sheets() {
   const [rows, setRows] = useState<Row[] | null>(null);
   // ?open=<id>: a sheet just shared into the app (Share › Daily sheet)
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("open"));
+  useBack(!!open, () => { setOpen(null); load(); });
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState(me?.outlet_id || deviceOutletId || "");
   const [busy, setBusy] = useState(false);

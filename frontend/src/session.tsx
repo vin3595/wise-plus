@@ -28,6 +28,7 @@ function applyBranding(b: PublicBranding | null) {
   const root = document.documentElement;
   root.style.setProperty("--brand", b?.primary_color || "#138996");
   root.dataset.theme = b?.ui_theme || "ease";
+  root.classList.toggle("caps", !!b?.ui_caps);      // owner's choice: staff screens in CAPITAL LETTERS
   document.title = b?.app_name && b.app_name !== "Ease My Bill" ? `${b.app_name} · Ease My Bill` : "Ease My Bill";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", (b?.ui_theme || "ease") === "velvet" ? "#2b2b2e" : (b?.primary_color || "#138996"));
   const manifest = document.getElementById("app-manifest");

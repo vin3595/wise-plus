@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useCallback, useEffect, useState } from "react";
 import { Gift, Printer } from "lucide-react";
 import { api } from "../api";
@@ -25,6 +26,7 @@ export default function Offers() {
   const [data, setData] = useState<Data | null>(null);
   const [roi, setRoi] = useState<Offer | null>(null);
   const [edit, setEdit] = useState<Offer | "new" | null>(null);
+  useBack(!!edit, () => setEdit(null));
   const [codes, setCodes] = useState<{ offer: Offer; rows: Code[] } | null>(null);
   const [poster, setPoster] = useState<Offer | null>(null);
   const load = useCallback(() => api<Data>("/offers").then(setData), []);

@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { Download, FileText, MessageCircle, Smartphone } from "lucide-react";
 import { api, tokenStore } from "../api";
@@ -20,6 +21,7 @@ export default function BillKeeper() {
   const [month, setMonth] = useState(thisMonth());
   const [rows, setRows] = useState<Kept[] | null>(null);
   const [open, setOpen] = useState<Kept | null>(null);
+  useBack(!!open, () => setOpen(null));
   const [file, setFile] = useState<string | null>(null);
   useEffect(() => {
     setRows(null);

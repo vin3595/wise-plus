@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Landmark, Upload, CheckCircle2, AlertTriangle } from "lucide-react";
 import { api } from "../api";
@@ -24,6 +25,7 @@ export default function Banks() {
   const [accts, setAccts] = useState<Account[] | null>(null);
   const [total, setTotal] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
+  useBack(!!sel, () => setSel(null));
   const [last, setLast] = useState<Summary | null>(null);
   const [adding, setAdding] = useState(false);
   const load = useCallback(() => api<{ accounts: Account[]; total_paise: number }>("/banks").then((r) => { setAccts(r.accounts); setTotal(r.total_paise); }), []);

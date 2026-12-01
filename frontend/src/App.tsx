@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import InstallApp from "./components/InstallApp";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3, ChefHat, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, NotebookPen, Archive, BellRing, Package, PanelLeftClose, PanelLeftOpen, Receipt,
-  Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
+  ChevronLeft, Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
 import { useSession } from "./session";
 import Setup from "./pages/Setup";
 import Login from "./pages/Login";
@@ -104,6 +104,16 @@ function Shell({ children }: { children: ReactNode }) {
       ["/branding", "Branding", can("tenant.settings")], ["/pos-import", "Import from another POS", can("tenant.settings")], ["/printing", "Printing", can("billing")]] },
   ];
   const path = loc.pathname;
+  const navigate = useNavigate();
+  const home = landing(can, has);
+  /** ‹ Back: closes a view opened inside the page, else the previous screen in the app, else this section's first
+   *  page, else home. Never out of the app. */
+  const goBack = () => {
+    const st = window.history.state as { idx?: number; wiseSub?: string } | null;
+    if (st?.wiseSub || (st?.idx ?? 0) > 0) { window.history.back(); return; }
+    const first = current?.pages[0]?.[0];
+    navigate(first && first !== path ? first : home);
+  };
   const onPage = (to: string) => to === "/" ? path === "/" : path === to || path.startsWith(to + "/");
   const visible = entries.map((e) => ({ ...e, pages: e.pages.filter(([, , ok]) => ok) })).filter((e) => e.pages.length > 0);
   const daily = visible.filter((e) => e.section !== "Setup");
@@ -190,6 +200,11 @@ function Shell({ children }: { children: ReactNode }) {
         )}
         <div className="shell-col">
           <header className="topbar">
+            {path !== home && (
+              <button className="back-btn" onClick={goBack} aria-label="Back" title="Back">
+                <ChevronLeft size={22} aria-hidden /><span className="back-label">Back</span>
+              </button>
+            )}
             {visible.length > 1 && (
               <button className="menu-btn" aria-expanded={drawer} aria-controls="app-drawer" onClick={() => setDrawer(!drawer)}>
                 <Menu size={21} aria-hidden /><span className="sr-only">Open menu</span>

@@ -1,3 +1,4 @@
+import { useBack } from "../useBack";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { formatPaise } from "../money";
@@ -16,6 +17,7 @@ export function TransfersTab({ outletId, outlets, items, costs, onChange }: { ou
   const [lines, setLines] = useState<{ id: string; qty: string }[]>([{ id: "", qty: "" }]);
   const [note, setNote] = useState("");
   const [open, setOpen] = useState<Xfer | null>(null);
+  useBack(!!open, () => setOpen(null));
   const [got, setGot] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
   const load = () => api<Xfer[]>(`/inventory/transfers?outlet_id=${outletId}`).then(setList);

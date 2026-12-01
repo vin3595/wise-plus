@@ -16,6 +16,7 @@ export interface Tenant {
   logo_url: string | null;
   primary_color: string;
   ui_theme?: UiTheme;
+  ui_caps?: boolean;
   custom_domain: string | null;
   show_powered_by: boolean;
   gstin: string | null;
@@ -31,6 +32,7 @@ export interface PublicBranding {
   logo_url: string | null;
   primary_color: string;
   ui_theme?: UiTheme;
+  ui_caps?: boolean;
   show_powered_by: boolean;
   brands: Brand[];
 }
