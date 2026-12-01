@@ -1426,3 +1426,19 @@ def test_merge_suppliers_and_stock_items(client):
     assert [s["name"] for s in sups] == ["Mutha Provision"] and sups[0]["gstin"] == "08ABCDE1234F1Z5"
     dues = client.get("/api/ledger/suppliers?all=true", headers=h(tok)).json()
     assert dues["total_paise"] == 80000
+
+
+def test_purchases_by_item_report(client):
+    t = signup(client, "pbitest", "9829000089")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "PB"}).json()["id"]
+    van = client.post("/api/inventory/items", headers=h(tok), json={"name": "Vanilla bulk", "unit": "ml",
+                      "purchase_units": [{"name": "tub", "factor": 4000}]}).json()
+    for d, n in (("2026-11-03", 2), ("2026-11-20", 3), ("2026-12-01", 9)):
+        assert client.post("/api/inventory/purchases", headers=h(tok), json={"outlet_id": oid, "invoice_date": d, "lines": [
+            {"stock_item_id": van["id"], "qty_m": n * 1000, "unit": "tub", "amount_paise": n * 80000, "gst_bp": 1800}]}).status_code == 201
+    rep = client.get("/api/reports/r/purchase_items", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()
+    row = rep["rows"][0]
+    assert row["item"] == "Vanilla bulk" and row["qty"] == "20 l" and row["as_billed"] == "5 tub" and row["bills"] == 2
+    assert row["amount_paise"] == 400000 and row["avg_rate"] == "₹200.00 / l"

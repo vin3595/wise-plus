@@ -755,6 +755,41 @@ def purchases(c: Ctx) -> Table:
     return t
 
 
+@report("purchase_items", "Stock", "Purchases by item")
+def purchase_items(c: Ctx) -> Table:
+    """How much of each item was bought, for how much, from whom: 'how much vanilla did we buy in November?'"""
+    t = Table("Purchases by item", [
+        Col("item", "Item"), Col("qty", "Bought"), Col("as_billed", "As on the bills"), Col("bills", "Bills", "int"),
+        Col("suppliers", "From"), Col("avg_rate", "Average rate"), Col("amount_paise", "Before GST", "money", True),
+        Col("tax_paise", "GST", "money", True), Col("total_paise", "Total", "money", True)],
+        note="Supplier bills entered under Stock > Purchases, by bill date. Cancelled entries are left out.")
+    sups = {s_.id: s_.name for s_ in c.db.scalars(select(Supplier))}
+    per: dict = {}
+    for p in c.db.scalars(select(Purchase).where(Purchase.outlet_id.in_(c.outlets), Purchase.invoice_date >= c.d1,
+                                                 Purchase.invoice_date <= c.d2, Purchase.status == "posted")):
+        for ln in p.lines or []:
+            k = ln.get("stock_item_id") or ln.get("name")
+            r = per.setdefault(k, {"name": ln.get("name") or "?", "unit": ln.get("base_unit") or "pc", "base": 0, "packs": defaultdict(int),
+                                   "bills": set(), "sups": set(), "amount": 0, "tax": 0})
+            r["base"] += int(ln.get("base_m") or 0)
+            r["packs"][ln.get("unit") or ""] += int(ln.get("qty_m") or 0)
+            r["bills"].add(p.id)
+            if p.supplier_id:
+                r["sups"].add(sups.get(p.supplier_id, ""))
+            r["amount"] += int(ln.get("amount_paise") or 0)
+            r["tax"] += int(ln.get("tax_paise") or 0)
+    big = {"g": ("kg", 1000), "ml": ("l", 1000), "pc": ("pc", 1)}
+    for r in sorted(per.values(), key=lambda x: -x["amount"]):
+        bu, f = big.get(r["unit"], ("", 1))
+        per_big = r["base"] / 1000 / f if r["base"] else 0
+        t.rows.append({"item": r["name"], "qty": fmt_qty(r["base"], r["unit"]),
+                       "as_billed": ", ".join(f"{q / 1000:g} {u}" for u, q in r["packs"].items() if q),
+                       "bills": len(r["bills"]), "suppliers": ", ".join(sorted(x for x in r["sups"] if x)),
+                       "avg_rate": f"₹{r['amount'] / 100 / per_big:,.2f} / {bu}" if per_big else "",
+                       "amount_paise": r["amount"], "tax_paise": r["tax"], "total_paise": r["amount"] + r["tax"]})
+    return t
+
+
 @report("wastage", "Stock", "Wastage")
 def wastage(c: Ctx) -> Table:
     t = Table("Wastage", [Col("date", "Date", "date"), Col("item", "Item"), Col("qty", "Quantity"), Col("reason", "Reason"),
