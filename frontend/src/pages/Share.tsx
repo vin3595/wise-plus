@@ -7,7 +7,7 @@ import { Button, Card, ErrorText, Select, useAction } from "../ui";
 
 /** A photo or PDF shared into Ease My Bill from WhatsApp, Gallery or Files: what is it? */
 export default function Share() {
-  const { can, deviceOutletId } = useSession();
+  const { can, has, deviceOutletId } = useSession();
   const navigate = useNavigate();
   const [files, setFiles] = useState<File[] | null>(null);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
@@ -43,7 +43,36 @@ export default function Share() {
     setDone(`${ok} of ${files.length} read and waiting in Stock › Purchases › Bills to check. Not read: ${bad.join("; ")}`);
   });
 
-  const petty = () => navigate("/expenses?shared=1");   // Petty expenses reads the first file and shows the lines to save
+  const petty = () => navigate("/expenses?shared=1");
+  const [stmt, setStmt] = useState(false);
+
+  /** The printed daily cash sheet: read it, then open it to check and save. */
+  const sheet = () => act.run(async () => {
+    setDone("Reading the sheet…");
+    const fd = new FormData(); fd.append("outlet_id", outlet); fd.append("file", files[0]);
+    const s = await api<{ id: string }>("/daily-sheets/scan", { form: fd });
+    await clearShared();
+    navigate(`/sheets?open=${s.id}`);
+  });
+
+  /** A supplier's ledger statement: which of their bills are entered, and their payments (Supplier dues). */
+  const supplierStatement = () => act.run(async () => {
+    setDone("Reading the statement…");
+    const fd = new FormData(); fd.append("file", files[0]);
+    const r = await api("/ledger/statement", { form: fd });
+    try { sessionStorage.setItem("wise-statement", JSON.stringify(r)); } catch { /* storage unavailable */ }
+    await clearShared();
+    navigate("/dues");
+  });
+
+  /** A bank statement (PDF, Excel or CSV from net banking): imported into Banks. */
+  const bankStatement = () => act.run(async () => {
+    setDone("Reading the bank statement…");
+    const fd = new FormData(); fd.append("file", files[0]);
+    await api("/banks/statements", { form: fd });
+    await clearShared();
+    navigate("/banks");
+  });   // Petty expenses reads the first file and shows the lines to save
 
   return (
     <div className="stack">
@@ -60,8 +89,16 @@ export default function Share() {
         <div className="row wrap">
           {can("stock.count") && <Button disabled={act.busy || !outlet} onClick={purchases}>Supplier bill{files.length > 1 ? "s" : ""} (purchase)</Button>}
           {can("billing") && <Button variant="ghost" disabled={act.busy} onClick={petty}>Petty cash slip</Button>}
+          {has("sheets") && can("reports.view") && <Button variant="ghost" disabled={act.busy || !outlet} onClick={sheet}>Daily sheet</Button>}
+          {(can("inventory.manage") || can("banks.manage")) && <Button variant="ghost" disabled={act.busy} onClick={() => setStmt(true)}>Statement</Button>}
           <Button variant="ghost" disabled={act.busy} onClick={async () => { await clearShared(); navigate("/"); }}>Cancel</Button>
         </div>
+        {stmt && (
+          <div className="row wrap">
+            <span className="small muted">Which statement?</span>
+            {can("inventory.manage") && <Button disabled={act.busy} onClick={supplierStatement}>Supplier's statement</Button>}
+            {can("banks.manage") && <Button disabled={act.busy} onClick={bankStatement}>Bank statement</Button>}
+          </div>)}
         {done && <p className="small" role="status">{done}</p>}
         <ErrorText error={act.error} />
       </Card>

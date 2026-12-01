@@ -22,7 +22,8 @@ const counted = (c: Cash) => DENOMS.reduce((s, d) => s + d * (Number(c[`d${d}` a
 export default function Sheets() {
   const { me, deviceOutletId } = useSession();
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  // ?open=<id>: a sheet just shared into the app (Share › Daily sheet)
+  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get("open"));
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState(me?.outlet_id || deviceOutletId || "");
   const [busy, setBusy] = useState(false);

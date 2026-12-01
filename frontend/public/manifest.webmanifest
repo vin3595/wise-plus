@@ -72,7 +72,13 @@
           "name": "files",
           "accept": [
             "image/*",
-            "application/pdf"
+            "application/pdf",
+            "text/csv",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".csv",
+            ".xls",
+            ".xlsx"
           ]
         }
       ]
