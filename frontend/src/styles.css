@@ -858,7 +858,14 @@ body.screen-dark .powered { color: #6f6684; }
 .training-bar { background: repeating-linear-gradient(135deg, #ffd23f 0 18px, #1c1c1c 18px 36px); color: #fff; font-weight: 700; text-align: center; padding: 0.35rem 1rem; text-shadow: 0 1px 2px #000, 0 0 6px #000; letter-spacing: 0.01em; }
 .badge.training-badge { background: #ffd23f; color: #1c1c1c; border-color: #1c1c1c; margin-left: 0.4rem; }
 .owner-alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
-.owner-alerts li { display: flex; gap: 0.7rem; align-items: baseline; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.owner-alerts li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.3rem 0.7rem; align-items: baseline; padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+.owner-alerts li > .grow { min-width: 0; overflow-wrap: anywhere; }
+/* phones: label and time on top, the message below at full width, nothing past the card's edge */
+@media (max-width: 759px) {
+  .owner-alerts li { grid-template-columns: auto auto; justify-content: space-between; }
+  .owner-alerts li > .grow { grid-column: 1 / -1; grid-row: 2; }
+  .owner-alerts li > .alert-kind { justify-self: start; }
+}
 .owner-alerts li.new { font-weight: 600; }
 .alert-kind { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 4px; background: var(--card-2, #eee); white-space: nowrap; }
 .alert-kind.k-cancel, .alert-kind.k-printer, .alert-kind.k-box { background: rgba(196, 42, 28, 0.12); color: var(--berry); }
@@ -1211,3 +1218,13 @@ html .shell .kpis strong, .kpis strong { font-size: min(1.15rem, 11cqi); white-s
 html.caps .shell, html.caps .drawer, html.caps .modal-back, html.caps .modal { text-transform: uppercase; }
 html.caps :is(.shell, .drawer, .modal) :is(button, select, a, label, .btn, ::placeholder) { text-transform: uppercase; }
 html.caps .shell :is(input, textarea), html.caps .modal :is(input, textarea), html.caps #print-root, html.caps .receipt { text-transform: none; }
+
+/* Phones: the order screen's buttons wrap into two rows instead of running off the edge, and Save & Print stays
+   the big one; the report's from/to dates share the width */
+@media (max-width: 759px) {
+  .send-row { flex-wrap: wrap; }
+  .send-row > * { flex: 1 1 calc(50% - 0.45rem); min-width: 0; white-space: normal; }
+  .send-row > .save-print, .send-row > .btn-primary:first-child { flex-basis: 100%; }
+  .range-custom { display: flex; width: 100%; margin: 0.4rem 0 0; }
+  .range-custom > input, .range-custom > .input { flex: 1 1 0; min-width: 0; }
+}
