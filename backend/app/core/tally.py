@@ -21,7 +21,7 @@ DEFAULT_LEDGERS = {
     "bank": "Bank", "drawings": "Drawings", "capital": "Capital Account", "salary": "Salary", "rent": "Rent",
     "bank_charges": "Bank Charges", "tax_paid": "GST / Taxes Paid", "loan": "Loan Account", "suspense": "Suspense",
     "aggregator": "Zomato / Swiggy", "interest": "Bank Interest", "purchase_return": "Purchase Returns", "refund_in": "Refunds Received",
-    "aggregator_charges": "Aggregator Commission",
+    "aggregator_charges": "Aggregator Commission", "staff_advance": "Staff Advances",
 }
 PARENTS = {"cash": "Cash-in-Hand", "upi": "Bank Accounts", "card": "Bank Accounts", "due": "Sundry Debtors",
            "complimentary": "Indirect Expenses", "sales": "Sales Accounts", "cgst": "Duties & Taxes", "sgst": "Duties & Taxes",
@@ -29,7 +29,8 @@ PARENTS = {"cash": "Cash-in-Hand", "upi": "Bank Accounts", "card": "Bank Account
            "in_sgst": "Duties & Taxes", "bank": "Bank Accounts", "drawings": "Capital Account", "capital": "Capital Account",
            "salary": "Indirect Expenses", "rent": "Indirect Expenses", "bank_charges": "Indirect Expenses", "tax_paid": "Duties & Taxes",
            "loan": "Loans (Liability)", "suspense": "Suspense A/c", "aggregator": "Sundry Debtors", "interest": "Indirect Incomes",
-           "purchase_return": "Purchase Accounts", "refund_in": "Indirect Incomes", "aggregator_charges": "Indirect Expenses"}
+           "purchase_return": "Purchase Accounts", "refund_in": "Indirect Incomes", "aggregator_charges": "Indirect Expenses",
+           "staff_advance": "Loans & Advances (Asset)"}
 DUTY_HEAD = {"cgst": "Central Tax", "sgst": "State Tax", "igst": "Integrated Tax", "in_cgst": "Central Tax", "in_sgst": "State Tax"}
 
 
@@ -51,6 +52,7 @@ class Voucher:
     narration: str
     party: str | None = None
     lines: list[tuple[str, int]] = field(default_factory=list)   # (ledger, paise): + credit, - debit
+    payee: str | None = None       # who was paid, when it isn't a ledger (petty "Milk"): the voucher register only, not Tally
 
     def add(self, ledger: str, paise: int) -> None:
         if paise:

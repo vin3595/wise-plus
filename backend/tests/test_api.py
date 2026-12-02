@@ -1577,6 +1577,25 @@ def test_daily_sheet_routes_to_expenses_staff_and_vijay_ras(client, monkeypatch)
     wb = load_workbook(_io.BytesIO(x.content))
     assert wb.sheetnames == ["Cash In-Out", "Expenses", "Vijay Ras In-Out", "Absent", "Advance", "Dues", "Master"]
     assert client.get("/api/daily-sheets/export", headers=h(tok), params={"month": "2026-10"}).status_code == 404
+    # CA voucher register with the Section 40A(3) check
+    data3 = {**data2, "expenses": [{"name": "MILK", "amount": 12000}, {"name": "PETROL", "amount": 900}],
+             "expense_payouts": [{"name": "MUMMY", "amount": 15000}]}
+    assert client.put(f"/api/daily-sheets/{sid}", headers=h(tok), json={"data": data3}).status_code == 200
+    rng = {"date_from": "2026-11-01", "date_to": "2026-11-30"}
+    reg = client.get("/api/vouchers", headers=h(tok), params=rng)
+    assert reg.status_code == 200, reg.text
+    vs = {v["party"]: v for v in reg.json()["vouchers"]}
+    assert vs["Milk"]["type"] == "cash_payment" and vs["Milk"]["flag"] and vs["Milk"]["number"].startswith("PV-2611-")
+    assert vs["Petrol"]["flag"] is None
+    assert vs["Mummy"]["type"] == "drawings" and vs["Mummy"]["flag"] is None and vs["Mummy"]["number"].startswith("DV-2611-")
+    assert vs["Suresh"]["type"] == "advance" and vs["Suresh"]["amount_paise"] == 40000 and vs["Suresh"]["debit"][0]["ledger"] == "Staff Advances"
+    summ = reg.json()["summary"]
+    assert summ["flagged"] == 1 and summ["disallowed_paise"] == 1_200_000
+    again = {v["party"]: v["number"] for v in client.get("/api/vouchers", headers=h(tok), params=rng).json()["vouchers"]}
+    assert again == {k: v["number"] for k, v in vs.items()}                     # numbers never change
+    assert client.put("/api/vouchers/note", headers=h(tok), json={"number": vs["Milk"]["number"], "note": "Pay milkman by UPI"}).status_code == 200
+    x = client.get("/api/vouchers/tally", headers=h(tok), params=rng)
+    assert x.status_code == 200 and vs["Milk"]["number"].encode() in x.content and b"Pay milkman by UPI" in x.content
     # discard: everything it made goes
     assert client.post(f"/api/daily-sheets/{sid}/discard", headers=h(tok)).status_code == 200
     exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()

@@ -116,7 +116,7 @@ def cash_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, accts
             continue                    # in the credit note voucher
         if m.kind == "out":
             if m.purpose == "expense":
-                v = Voucher("Payment", day, num, f"Cash expense: {note}")
+                v = Voucher("Payment", day, num, f"Cash expense: {note}", payee=(m.paid_to or None))
                 v.add((m.category or "Cash Expenses").strip(), -m.amount_paise)
             elif m.purpose == "drawing" and m.handed == "bank":
                 acct = by_name.get((m.paid_to or "").strip().lower()) or (accts[0] if len(accts) == 1 else None)
@@ -162,8 +162,12 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
         what = x.what or x.category
         if x.qty_m and x.unit:
             what += f" ({x.qty_m / 1000:g} {x.unit})"
-        v = Voucher("Payment", x.spent_on, f"PETTY-{str(x.id)[:8]}", f"Petty expense: {what}")
-        v.add(x.category.strip(), -x.amount_paise)
+        if x.category.strip() == "Family payouts":          # daily sheet payouts to the family are drawings
+            v = Voucher("Payment", x.spent_on, f"PETTY-{str(x.id)[:8]}", f"Drawings: {x.what or ''}".strip(), party=(x.what or None))
+            v.add(L(ledgers, "drawings"), -x.amount_paise)
+        else:
+            v = Voucher("Payment", x.spent_on, f"PETTY-{str(x.id)[:8]}", f"Petty expense: {what}", payee=(x.what or None))
+            v.add(x.category.strip(), -x.amount_paise)
         v.add({"petty": PETTY, "owner": L(ledgers, "capital"), "upi": bank, "sheet": L(ledgers, "cash")}.get(x.paid_from, PETTY), x.amount_paise)
         out.append(v)
     tday = func.date(func.timezone("Asia/Kolkata", PettyTopup.created_at))
@@ -172,6 +176,30 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
         v = Voucher("Contra" if t.source == "bank" else "Receipt", day, f"PETTYIN-{str(t.id)[:8]}", f"Petty cash top-up ({t.source})")
         v.add(PETTY, -t.amount_paise)
         v.add(bank if t.source == "bank" else L(ledgers, "capital"), t.amount_paise)
+        out.append(v)
+    return out
+
+
+def staff_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, whole: bool) -> list[Voucher]:
+    """wise-plus: cash advances and salary paid to staff (Staff & payroll, and advances on the daily sheet).
+    Paid by bank or UPI are left out: the bank line, sorted as salary, makes that voucher."""
+    from .staff.models import StaffMember, StaffTxn
+    keep = {str(o) for o in outlets}
+    people = {s.id: s for s in db.scalars(select(StaffMember))}
+    out = []
+    for t in db.scalars(select(StaffTxn).where(StaffTxn.method == "cash", StaffTxn.paid_on >= d1, StaffTxn.paid_on <= d2)
+                        .order_by(StaffTxn.paid_on, StaffTxn.created_at)):
+        s = people.get(t.staff_id)
+        if s is None or not (whole or (s.outlet_id and str(s.outlet_id) in keep)):
+            continue
+        num = f"STAFF-{str(t.id)[:8]}"
+        if t.kind == "advance":
+            v = Voucher("Payment", t.paid_on, num, f"Advance to {s.name}" + (f" · {t.note}" if t.note else ""), party=s.name)
+            v.add(L(ledgers, "staff_advance"), -t.amount_paise)
+        else:
+            v = Voucher("Payment", t.paid_on, num, f"Salary {t.month} to {s.name}" + (f" · {t.note}" if t.note else ""), party=s.name)
+            v.add(L(ledgers, "salary"), -t.amount_paise)
+        v.add(L(ledgers, "cash"), t.amount_paise)
         out.append(v)
     return out
 
@@ -254,13 +282,13 @@ def extra_masters(db: Session, ledgers: dict, accts) -> list[tuple[str, str, str
     from .models import CashMovement
     names = [(_bank_ledger(a, ledgers), "Bank Accounts", None) for a in accts]
     for key in ("bank", "drawings", "capital", "salary", "rent", "bank_charges", "tax_paid", "loan", "suspense", "aggregator",
-                "interest", "purchase_return", "refund_in", "aggregator_charges"):
+                "interest", "purchase_return", "refund_in", "aggregator_charges", "staff_advance"):
         names.append((L(ledgers, key), tally.PARENTS[key], None))
     heads = set(db.scalars(select(BankTxn.category).where(BankTxn.kind == "expense", BankTxn.category.is_not(None)).distinct()).all())
     heads |= set(db.scalars(select(CashMovement.category).where(CashMovement.purpose == "expense", CashMovement.category.is_not(None)).distinct()).all())
     from .expenses.models import PettyExpense
     heads |= set(db.scalars(select(PettyExpense.category).where(PettyExpense.status == "ok").distinct()).all())
-    names += [(h.strip(), "Indirect Expenses", None) for h in sorted(heads) if h and h.strip()]
+    names += [(h.strip(), "Indirect Expenses", None) for h in sorted(heads) if h and h.strip() and h.strip() != "Family payouts"]
     names.append(("Cash Expenses", "Indirect Expenses", None))
     names.append((PETTY, "Cash-in-Hand", None))
     return names

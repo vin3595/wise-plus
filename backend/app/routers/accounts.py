@@ -174,6 +174,7 @@ def vouchers_for(db: Session, kind: str, outlets, whole: bool, d1: date, d2: dat
     if kind in ("cash", "all"):
         out += books.cash_vouchers(db, outlets, d1, d2, ledgers, accts)
         out += books.petty_vouchers(db, outlets, d1, d2, ledgers, accts)
+        out += books.staff_vouchers(db, outlets, d1, d2, ledgers, whole)
     if kind in ("bank", "all"):
         vs, skipped = books.bank_vouchers(db, d1, d2, ledgers, accts)
         out += vs

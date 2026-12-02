@@ -50,6 +50,7 @@ import PurchaseBills from "./pages/PurchaseBills";
 import Expenses from "./pages/Expenses";
 import Staff from "./pages/Staff";
 import VijayRas from "./pages/VijayRas";
+import Vouchers from "./pages/Vouchers";
 import Barcodes from "./pages/Barcodes";
 import Floor from "./pages/Floor";
 import TableService from "./pages/TableService";
@@ -94,7 +95,7 @@ function Shell({ children }: { children: ReactNode }) {
       ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
     { label: "Supplier dues", section: "Money", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")]] },
     { label: "Banks", section: "Money", pages: [["/banks", "Banks", can("banks.manage")]] },
-    { label: "Reports", section: "Money", pages: [["/reports", "Reports", can("reports.view")], ["/accounts", "Accounts and Tally", can("reports.view")]] },
+    { label: "Reports", section: "Money", pages: [["/reports", "Reports", can("reports.view")], ["/accounts", "Accounts and Tally", can("reports.view")], ["/vouchers", "Vouchers (CA)", can("reports.view")]] },
     { label: has("stock") ? "Stock" : "Purchases", section: "Stock and customers", pages: [["/stock", has("stock") ? "Stock" : "Purchases", (has("stock") || has("bills")) && can("stock.count")]] },
     { label: "Customers", section: "Stock and customers", pages: [["/customers", "Customers", pos && can("loyalty.manage")], ["/feedback", "Feedback", pos && can("reports.view")], ["/offers", "WhatsApp offers", pos && can("menu.view")], ["/broadcast", "WhatsApp broadcast", pos && can("loyalty.manage")]] },
     { label: "Getting started", section: "Setup", pages: [["/start", "Getting started", can("tenant.settings")]] },
@@ -327,6 +328,7 @@ export default function App() {
         <Route path="/expenses" element={<Expenses />} />
         <Route path="/staff" element={<Staff />} />
         <Route path="/vijay-ras" element={<VijayRas />} />
+        <Route path="/vouchers" element={<Vouchers />} />
         <Route path="/share" element={<Share />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/offers" element={<Offers />} />
