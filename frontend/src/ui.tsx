@@ -26,12 +26,12 @@ export function FieldGroup({ label, hint, children }: { label: string; hint?: st
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className="input" {...props} />;
+export function Input({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={`input ${className}`.trim()} {...props} />;
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className="input" {...props} />;
+export function Select({ className = "", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className={`input ${className}`.trim()} {...props} />;
 }
 
 export function ErrorText({ error }: { error: string | null }) {

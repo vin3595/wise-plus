@@ -145,7 +145,7 @@ export default function DocEditor({ docType, doc, customers, presetCustomer, pre
         <div className="inv-lines">
           {rows.map((r, i) => (
             <div key={i} className="inv-line">
-              <Input className="input inv-desc" list="inv-items" placeholder="Item or service" value={r.description} onChange={(e) => pick(i, e.target.value)} aria-label={`Line ${i + 1} item`} />
+              <Input className="inv-desc" list="inv-items" placeholder="Item or service" value={r.description} onChange={(e) => pick(i, e.target.value)} aria-label={`Line ${i + 1} item`} />
               <Input placeholder="HSN" value={r.hsn} maxLength={8} onChange={(e) => setRow(i, { hsn: e.target.value })} aria-label="HSN" />
               <Input inputMode="decimal" placeholder="Qty" value={r.qty} onChange={(e) => setRow(i, { qty: e.target.value })} aria-label="Quantity" />
               <Input placeholder="Unit" value={r.unit} maxLength={10} onChange={(e) => setRow(i, { unit: e.target.value })} aria-label="Unit" />

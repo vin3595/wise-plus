@@ -1268,3 +1268,5 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
 .scan-choice { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
 .price-line { width: 100%; height: 140px; display: block; margin: 0.5rem 0; }
 .price-line polyline { stroke: var(--brand); } .price-line circle { fill: var(--brand); }
+.sheet-last { white-space: nowrap; } .sheet-last.warn { color: #b45309; }
+.rec-row { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }

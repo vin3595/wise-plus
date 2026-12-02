@@ -12,7 +12,7 @@ interface SheetData { date: string | null; cash_in: Cash; cash_out: Cash; vijay_
   vijay_ras: Named[]; absent: string[]; advances: Named[]; dues: Named[]; notes: string }
 interface Row { id: string; sheet_date: string | null; status: string; cash_in: number; cash_out: number; expenses: number; absent: number; has_photo: boolean }
 interface Full extends Row { data: SheetData; summary: string; note?: string | null; routed?: { expenses: number; expenses_paise: number; advances: number; present: number; absent: number; warnings: string[] } | null }
-interface Plan { has_staff: boolean; categories: string[]; expenses: string[]; payouts: string[]; absent: (string | null)[]; advances: (string | null)[] }
+interface Plan { last?: ({ amount: number; date: string } | null)[]; has_staff: boolean; categories: string[]; expenses: string[]; payouts: string[]; absent: (string | null)[]; advances: (string | null)[] }
 type Sec = "vijay_ras_bhandar" | "expenses" | "expense_payouts" | "vijay_ras" | "advances" | "dues";
 interface Outlet { id: string; name: string }
 
@@ -143,6 +143,12 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
           <div key={i} className="sheet-row">
             <Input value={r.name} onChange={(e) => setRow(k, i, { name: e.target.value })} aria-label="Name" />
             <Input inputMode="decimal" className="num" value={String(r.amount)} onChange={(e) => setRow(k, i, { amount: Number(e.target.value) || 0 })} aria-label={`Amount for ${r.name}`} />
+            {k === "expenses" && plan?.last?.[i] && (() => {
+              const last = plan.last![i]!;
+              const off = Number(r.amount) > 0 && Math.abs(Number(r.amount) - last.amount) > last.amount * 0.5;
+              return <button type="button" className={`link small sheet-last${off ? " warn" : ""}`} title={`On the ${last.date} sheet`}
+                onClick={() => setRow(k, i, { amount: last.amount })}>{off ? "⚠ " : ""}last ₹{last.amount}</button>;
+            })()}
             {cats && plan && Number(r.amount) > 0 && (
               <Select className="sheet-cat" value={cats[i] || ""} onChange={(e) => setRow(k, i, { category: e.target.value })} aria-label={`Category for ${r.name}`}>
                 {[...new Set([cats[i], ...plan.categories].filter(Boolean))].map((c) => <option key={c} value={c}>{c}</option>)}

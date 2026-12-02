@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -19,7 +19,7 @@ from ..core.permissions import Perm
 from ..deps import Auth, ensure_outlet_access, get_db, require
 from ..models import CashMovement, Outlet, StockItem
 from . import service as svc
-from .models import PAID_LABEL, ExpenseVendor, PettyExpense
+from .models import PAID_LABEL, ExpenseVendor, PettyExpense, RecurringExpense
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf"}
@@ -284,3 +284,101 @@ def use_vendor(vendor_id: uuid.UUID, body: UseIn, auth: Auth = Depends(require(P
         outlet_id=body.outlet_id, amount_paise=amt, category=v.category, what=v.what or v.name, qty_m=qty, unit=v.unit,
         stock_item_id=v.stock_item_id, spent_on=body.spent_on, paid_from=body.paid_from or v.paid_from, vendor_id=v.id, source="vendor"))
     return {"expense": svc.out(db, x), "wallet": svc.wallet(db, body.outlet_id)}
+
+
+# ------------------------------------------------------------------ recurring (rent, internet…)
+
+import calendar as _cal  # noqa: E402
+
+
+def _period(r: RecurringExpense, today: date) -> tuple[str, date]:
+    """This period's key and the day it falls due."""
+    if r.cadence == "weekly":
+        y, w, wd = today.isocalendar()
+        return f"{y}-W{w:02d}", today - timedelta(days=wd - 1) + timedelta(days=min(6, max(0, r.day)))
+    last = _cal.monthrange(today.year, today.month)[1]
+    return today.strftime("%Y-%m"), today.replace(day=min(max(1, r.day), last))
+
+
+def _rec_out(r: RecurringExpense, today: date) -> dict:
+    key, due_on = _period(r, today)
+    done = r.last_period == key
+    return {"id": str(r.id), "outlet_id": str(r.outlet_id), "label": r.label, "category": r.category, "amount_paise": r.amount_paise,
+            "cadence": r.cadence, "day": r.day, "paid_from": r.paid_from, "fixed": r.fixed, "active": r.active,
+            "period": key, "due_on": due_on.isoformat(), "done": done, "due": r.active and not done and today >= due_on,
+            "upcoming": r.active and not done and today < due_on}
+
+
+class RecurringIn(BaseModel):
+    outlet_id: uuid.UUID
+    label: str = Field(min_length=1, max_length=60)
+    category: str = Field(min_length=1, max_length=40)
+    amount_paise: int = Field(gt=0)
+    cadence: str = Field(default="monthly", pattern=r"^(monthly|weekly)$")
+    day: int = Field(default=1, ge=0, le=31)
+    paid_from: str = Field(default="upi", pattern=r"^(petty|owner|upi)$")
+    fixed: bool = True
+    active: bool = True
+
+
+@router.get("/recurring")
+def list_recurring(outlet_id: uuid.UUID | None = None, auth: Auth = Depends(require(Perm.billing)), db: Session = Depends(get_db)) -> dict:
+    q = select(RecurringExpense).order_by(RecurringExpense.day, RecurringExpense.label)
+    if outlet_id:
+        ensure_outlet_access(db, auth, outlet_id)
+        q = q.where(RecurringExpense.outlet_id == outlet_id)
+    today = business_date()
+    rows = [_rec_out(r, today) for r in db.scalars(q)]
+    return {"items": rows, "due": [r for r in rows if r["due"]], "due_paise": sum(r["amount_paise"] for r in rows if r["due"])}
+
+
+@router.post("/recurring", status_code=201)
+def add_recurring(body: RecurringIn, auth: Auth = Depends(require(Perm.approve)), db: Session = Depends(get_db)) -> dict:
+    ensure_outlet_access(db, auth, body.outlet_id)
+    if body.cadence == "weekly" and body.day > 6:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick a weekday")
+    r = RecurringExpense(tenant_id=auth.tenant_id, **body.model_dump())
+    db.add(r)
+    db.flush()
+    return _rec_out(r, business_date())
+
+
+@router.put("/recurring/{rid}")
+def edit_recurring(rid: uuid.UUID, body: RecurringIn, auth: Auth = Depends(require(Perm.approve)), db: Session = Depends(get_db)) -> dict:
+    r = db.get(RecurringExpense, rid)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    ensure_outlet_access(db, auth, body.outlet_id)
+    for k, v in body.model_dump().items():
+        setattr(r, k, v)
+    db.flush()
+    return _rec_out(r, business_date())
+
+
+class PayIn(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0)
+    spent_on: date | None = None
+    paid_from: str | None = Field(default=None, pattern=r"^(petty|owner|upi)$")
+    skip: bool = False
+
+
+@router.post("/recurring/{rid}/pay")
+def pay_recurring(rid: uuid.UUID, body: PayIn, auth: Auth = Depends(require(Perm.billing)), db: Session = Depends(get_db)) -> dict:
+    """Paid this period (it becomes a petty expense), or skipped this time."""
+    r = db.get(RecurringExpense, rid)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    ensure_outlet_access(db, auth, r.outlet_id)
+    today = business_date()
+    key, due_on = _period(r, body.spent_on or today)
+    if r.last_period == key:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Already done for this period")
+    expense = None
+    if not body.skip:
+        x = svc.add(db, auth.tenant_id, auth.user_id, svc.New(
+            outlet_id=r.outlet_id, amount_paise=body.amount_paise or r.amount_paise, category=r.category, what=r.label, qty_m=None, unit=None,
+            stock_item_id=None, spent_on=body.spent_on or today, paid_from=body.paid_from or r.paid_from, source="repeat"))
+        r.last_expense_id, expense = x.id, svc.out(db, x)
+    r.last_period = key
+    db.flush()
+    return {"item": _rec_out(r, today), "expense": expense}

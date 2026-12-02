@@ -72,3 +72,23 @@ class ExpenseVendor(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class RecurringExpense(Base):
+    """wise-plus (from Ease My Bill): a bill that comes every month or week (rent, internet, a salary paid as an
+    expense). It shows as due on its day until it is paid (one tap: it becomes a petty expense) or skipped."""
+    __tablename__ = "recurring_expenses"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = tenant_fk()
+    outlet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("outlets.id"), nullable=False)
+    label: Mapped[str] = mapped_column(String(60), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)          # usual amount; can differ when paid
+    cadence: Mapped[str] = mapped_column(String(7), default="monthly", nullable=False)   # monthly | weekly
+    day: Mapped[int] = mapped_column(Integer, default=1, nullable=False)        # day of month 1-31, or weekday 0=Mon … 6=Sun
+    paid_from: Mapped[str] = mapped_column(String(7), default="upi", nullable=False)
+    fixed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)  # same every time (rent) or varies (electricity)
+    last_period: Mapped[str | None] = mapped_column(String(8))                  # "2026-11" or "2026-W48": paid or skipped
+    last_expense_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

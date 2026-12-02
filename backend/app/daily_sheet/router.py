@@ -44,7 +44,18 @@ def _plan(db: Session, s: DailySheet) -> dict:
     d = s.data or {}
     has_staff = db.scalar(select(StaffMember.id).where(StaffMember.active.is_(True)).limit(1)) is not None
     who = lambda n: (lambda m: m.name if m else None)(match(db, str(n), s.outlet_id)) if has_staff else None  # noqa: E731
+    # Last time: each expense name's amount on the latest earlier saved sheet of this outlet (Ease My Bill's tap-to-accept memory)
+    last: dict[str, dict] = {}
+    if s.sheet_date:
+        for (dd, data) in db.execute(select(DailySheet.sheet_date, DailySheet.data).where(
+                DailySheet.outlet_id == s.outlet_id, DailySheet.status == "saved", DailySheet.sheet_date < s.sheet_date,
+                DailySheet.id != s.id).order_by(DailySheet.sheet_date.desc()).limit(60)):
+            for r in (data or {}).get("expenses") or []:
+                k = str(r.get("name") or "").strip().lower()
+                if k and k not in last and r.get("amount"):
+                    last[k] = {"amount": r.get("amount"), "date": dd.isoformat()}
     return {"has_staff": has_staff,
+            "last": [last.get(str(r.get("name") or "").strip().lower()) for r in d.get("expenses") or []],
             "categories": sorted(set(CATEGORY.values()) | {"Family payouts"}),
             "expenses": [category(str(r.get("name") or ""), r.get("category")) for r in d.get("expenses") or []],
             "payouts": [category(str(r.get("name") or ""), r.get("category")) for r in d.get("expense_payouts") or []],

@@ -136,6 +136,8 @@ export default function Expenses() {
         </Card>
       )}
 
+      {outlet && <Recurring outlet={outlet} boss={boss} categories={setup?.categories || []} onPaid={reload} />}
+
       <Card title="Add">
         <div className="row wrap">
           <Button onClick={() => file.current?.click()} disabled={act.busy || !outlet}><Camera size={16} aria-hidden /> {act.busy && !rows ? "Reading…" : "Snap slips"}</Button>
@@ -318,5 +320,90 @@ function VendorForm({ setup, outlets, vendors, start, onDone }: { setup: Setup; 
         <Button variant="ghost" onClick={onDone}>Close</Button>
       </div>
     </div>
+  );
+}
+
+
+interface Rec { id: string; outlet_id: string; label: string; category: string; amount_paise: number; cadence: "monthly" | "weekly"; day: number;
+  paid_from: From; fixed: boolean; active: boolean; period: string; due_on: string; done: boolean; due: boolean; upcoming: boolean }
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** Rent, internet, electricity…: bills that come every month or week. Due ones wait here until paid (one tap makes
+ *  the petty expense) or skipped (from Ease My Bill's recurring expenses). */
+function Recurring({ outlet, boss, categories, onPaid }: { outlet: string; boss: boolean; categories: string[]; onPaid: () => void }) {
+  const [list, setList] = useState<Rec[] | null>(null);
+  const [form, setForm] = useState<{ id?: string; label: string; category: string; amount: string; cadence: "monthly" | "weekly"; day: string; paid_from: From; fixed: boolean } | null>(null);
+  const [paying, setPaying] = useState<{ r: Rec; amount: string } | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const { busy, error, run } = useAction();
+  const load = useCallback(() => api<{ items: Rec[] }>(`/expenses/recurring?outlet_id=${outlet}`).then((x) => setList(x.items)).catch(() => setList([])), [outlet]);
+  useEffect(() => { load(); }, [load]);
+  if (!list) return null;
+  const due = list.filter((r) => r.due);
+  if (!list.length && !boss) return null;
+  const pay = (r: Rec, skip = false, amount?: string) => run(async () => {
+    await api(`/expenses/recurring/${r.id}/pay`, { body: skip ? { skip: true } : { amount_paise: amount ? inputToPaise(amount) : null } });
+    setPaying(null); load(); if (!skip) onPaid();
+  });
+  const save = () => run(async () => {
+    const body = { outlet_id: outlet, label: form!.label.trim(), category: form!.category.trim() || form!.label.trim(), amount_paise: inputToPaise(form!.amount) ?? 0,
+      cadence: form!.cadence, day: Number(form!.day) || 0, paid_from: form!.paid_from === "counter" ? "petty" : form!.paid_from, fixed: form!.fixed, active: true };
+    if (!body.amount_paise) throw new Error("Enter the usual amount");
+    await api(form!.id ? `/expenses/recurring/${form!.id}` : "/expenses/recurring", form!.id ? { method: "PUT", body } : { body });
+    setForm(null); load();
+  });
+  const stop = (r: Rec) => run(async () => {
+    await api(`/expenses/recurring/${r.id}`, { method: "PUT", body: { outlet_id: r.outlet_id, label: r.label, category: r.category, amount_paise: r.amount_paise,
+      cadence: r.cadence, day: r.day, paid_from: r.paid_from, fixed: r.fixed, active: false } });
+    load();
+  });
+  const when = (r: Rec) => (r.cadence === "weekly" ? `every ${WEEKDAYS[r.day] || "week"}` : `on the ${r.day}${[, "st", "nd", "rd"][r.day % 10 > 3 || Math.floor(r.day / 10) === 1 ? 0 : r.day % 10] || "th"} of each month`);
+  return (
+    <Card title={due.length ? `Due now (${due.length})` : "Every month"} actions={boss ? <Button variant="ghost" onClick={() => setForm({ label: "", category: "", amount: "", cadence: "monthly", day: "1", paid_from: "upi", fixed: true })}>Add a regular bill</Button> : undefined}>
+      {due.length === 0 && <p className="muted small">{list.length ? "Nothing due right now." : "Rent, internet, electricity: add them once and they show here on their day."}</p>}
+      {due.map((r) => (
+        <div key={r.id} className="row wrap between rec-row">
+          <div><strong>{r.label}</strong> <span className="muted small">· {r.category} · due {day(r.due_on)}</span></div>
+          {paying?.r.id === r.id ? (
+            <div className="row nowrap">
+              <Input inputMode="decimal" value={paying.amount} onChange={(e) => setPaying({ r, amount: e.target.value })} aria-label={`Amount paid for ${r.label}`} style={{ maxWidth: 120 }} />
+              <Button disabled={busy} onClick={() => pay(r, false, paying.amount)}>Save</Button>
+            </div>) : (
+            <div className="row nowrap">
+              <Button disabled={busy} onClick={() => (r.fixed ? pay(r) : setPaying({ r, amount: String(r.amount_paise / 100) }))}>{r.fixed ? `Paid ${formatPaise(r.amount_paise)}` : "Enter amount"}</Button>
+              {r.fixed && <Button variant="ghost" onClick={() => setPaying({ r, amount: String(r.amount_paise / 100) })}>Different</Button>}
+              <Button variant="ghost" disabled={busy} onClick={() => pay(r, true)}>Skip</Button>
+            </div>)}
+        </div>))}
+      {list.length > 0 && (
+        <details open={showAll} onToggle={(e) => setShowAll((e.target as HTMLDetailsElement).open)}>
+          <summary className="small">All regular bills ({list.filter((r) => r.active).length})</summary>
+          <table className="table stack-sm">
+            <thead><tr><th>Bill</th><th>When</th><th className="num">Usually</th><th>This time</th><th /></tr></thead>
+            <tbody>{list.filter((r) => r.active).map((r) => (
+              <tr key={r.id}><td>{r.label} <span className="muted small">· {r.category}</span></td><td>{when(r)}</td><td className="num">{formatPaise(r.amount_paise)}{r.fixed ? "" : " (varies)"}</td>
+                <td>{r.done ? "Done" : r.due ? "Due" : `From ${day(r.due_on)}`}</td>
+                <td>{boss && <><button className="link" onClick={() => setForm({ id: r.id, label: r.label, category: r.category, amount: String(r.amount_paise / 100), cadence: r.cadence, day: String(r.day), paid_from: r.paid_from, fixed: r.fixed })}>Edit</button>{" "}
+                  <button className="link danger" disabled={busy} onClick={() => stop(r)}>Stop</button></>}</td></tr>))}</tbody>
+          </table>
+        </details>)}
+      {form && (
+        <div className="grid-2">
+          <Field label="What"><Input value={form.label} maxLength={60} placeholder="Shop rent" onChange={(e) => setForm({ ...form, label: e.target.value })} /></Field>
+          <Field label="Category"><Input list="rec-cats" value={form.category} maxLength={40} placeholder="Rent" onChange={(e) => setForm({ ...form, category: e.target.value })} />
+            <datalist id="rec-cats">{categories.map((c) => <option key={c} value={c} />)}</datalist></Field>
+          <Field label="Usual amount ₹"><Input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+          <Field label="Comes"><Select value={form.cadence} onChange={(e) => setForm({ ...form, cadence: e.target.value as "monthly" | "weekly", day: e.target.value === "weekly" ? "0" : "1" })}>
+            <option value="monthly">Every month</option><option value="weekly">Every week</option></Select></Field>
+          <Field label={form.cadence === "weekly" ? "On" : "Day of the month"}>{form.cadence === "weekly" ? (
+            <Select value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })}>{WEEKDAYS.map((w, i) => <option key={w} value={i}>{w}</option>)}</Select>) : (
+            <Input inputMode="numeric" value={form.day} onChange={(e) => setForm({ ...form, day: e.target.value })} />)}</Field>
+          <Field label="Paid from"><Select value={form.paid_from} onChange={(e) => setForm({ ...form, paid_from: e.target.value as From })}>
+            <option value="upi">UPI / bank</option><option value="owner">Owner's pocket</option><option value="petty">Petty cash</option></Select></Field>
+          <label className="row nowrap small"><input type="checkbox" checked={form.fixed} onChange={(e) => setForm({ ...form, fixed: e.target.checked })} /> Same amount every time</label>
+          <div className="row wrap"><Button disabled={busy || !form.label.trim()} onClick={save}>Save</Button><Button variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
+        </div>)}
+      <ErrorText error={error} />
+    </Card>
   );
 }

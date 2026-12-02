@@ -1724,3 +1724,26 @@ def test_purchase_prices_alerts_history_insights_and_merge_suggestions(client):
     ms = client.get("/api/inventory/merge-suggestions", headers=h(tok)).json()
     assert ms["items"][0]["keep"]["id"] == milk["id"] and ms["items"][0]["drop"]["id"] == dup["id"]
     assert ms["suppliers"][0]["keep"]["id"] == s1["id"]
+
+
+def test_recurring_expenses(client):
+    from app.core.kds import business_date
+    t = signup(client, "recurexp", "9829000196")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Main", "code": "RE"}).json()["id"]
+    today = business_date()
+    rent = client.post("/api/expenses/recurring", headers=h(tok), json={"outlet_id": oid, "label": "Shop rent", "category": "Rent",
+                                                                       "amount_paise": 2500000, "day": 1}).json()
+    later = client.post("/api/expenses/recurring", headers=h(tok), json={"outlet_id": oid, "label": "Electricity", "category": "Electricity",
+                                                                        "amount_paise": 800000, "day": 31, "fixed": False}).json()
+    assert rent["due"] is True and rent["period"] == today.strftime("%Y-%m")
+    r = client.get("/api/expenses/recurring", headers=h(tok), params={"outlet_id": oid}).json()
+    assert [x["label"] for x in r["due"]][0] == "Shop rent"
+    paid = client.post(f"/api/expenses/recurring/{rent['id']}/pay", headers=h(tok), json={}).json()
+    assert paid["item"]["done"] and paid["expense"]["amount_paise"] == 2500000 and paid["expense"]["category"] == "Rent"
+    assert client.post(f"/api/expenses/recurring/{rent['id']}/pay", headers=h(tok), json={}).status_code == 409
+    sk = client.post(f"/api/expenses/recurring/{later['id']}/pay", headers=h(tok), json={"skip": True}).json()
+    assert sk["item"]["done"] and sk["expense"] is None
+    exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": today.replace(day=1).isoformat(), "date_to": today.isoformat()}).json()
+    assert [e["what"] for e in exp["expenses"]] == ["Shop rent"]
