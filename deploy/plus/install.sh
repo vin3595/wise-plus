@@ -114,6 +114,25 @@ Description=Keep wise-plus's address on Wise's Caddy
 Type=oneshot
 ExecStart=/usr/local/bin/wiseplus-cloud link quiet
 UNIT
+install -m 755 "$SRC/deploy/plus/morning-check" /usr/local/bin/wiseplus-morning-check
+install -m 755 "$SRC/deploy/plus/offsite-backup" /usr/local/bin/wise-offsite-backup
+cat > /etc/systemd/system/wiseplus-check.service <<UNIT
+[Unit]
+Description=wise-plus morning check (app, backups, disk, data) emailed to the owner
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wiseplus-morning-check
+UNIT
+cat > /etc/systemd/system/wiseplus-check.timer <<UNIT
+[Unit]
+Description=wise-plus morning check at 8:20
+[Timer]
+OnCalendar=*-*-* 08:20:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
 cat > /etc/systemd/system/wiseplus-link.timer <<UNIT
 [Unit]
 Description=Keep wise-plus's address on Wise's Caddy
@@ -126,6 +145,7 @@ UNIT
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl enable --now wiseplus-backup.timer >/dev/null
+  systemctl enable --now wiseplus-check.timer >/dev/null
   if [ "$(get WISEPLUS_MODE)" = shared ]; then systemctl enable --now wiseplus-link.timer >/dev/null; fi
 else
   echo "  No systemd here: nightly backups won't run by themselves (use: sudo wiseplus-cloud backup)."

@@ -44,7 +44,9 @@ if [ -n "$recipient" ]; then
   rm -f "$tmp/wiseplus.dump"
 
   # 3. Uploaded files (bill photos, daily sheets, logos)
-  if tar -C / -czf - opt/wiseplus/data/uploads opt/wise/data/uploads $( [ -d /opt/emb/data ] && echo opt/emb/data ) 2> "$tmp/err" \
+  # only the folders that exist (old Wise's opt/wise/data/uploads went with it on 22 Nov 2026)
+  dirs=(); for d in opt/wiseplus/data/uploads opt/wise/data/uploads opt/emb/data; do [ -d "/$d" ] && dirs+=("$d"); done
+  if [ ${#dirs[@]} -gt 0 ] && tar -C / -czf - "${dirs[@]}" 2> "$tmp/err" \
        | age -r "$recipient" -o "$tmp/files.tgz.age"; then put "$tmp/files.tgz.age" files.tgz.age
   else problems+=("packing uploaded files failed: $(head -c 200 "$tmp/err")"); fi
 

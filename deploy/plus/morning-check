@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Every morning at 8:20 (India time): is everything all right? One email to the owner either way.
+#   - the app answers, on this server and at the public address
+#   - last night's backups ran: the copy on this server (4:40) and the encrypted copy in S3 (5:15)
+#   - disk and memory, both containers up, app errors in the last 24 hours
+#   - the data itself (python -m app.health_check): money that doesn't add up, missing bill numbers,
+#     sheets not sent on, bills waiting days, stock below zero, a business that stopped billing
+# The email goes through the same SNS topic as backup problems. Changes nothing.
+set -uo pipefail
+QUIET=${1:-}
+TOPIC=${WISE_ALERT_TOPIC:-arn:aws:sns:ap-south-1:537440977415:wise-alerts}
+REGION=ap-south-1
+ROOT=/opt/wiseplus
+DOMAIN=$(grep -E '^WISEPLUS_DOMAIN=' "$ROOT/.env" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)
+DOMAIN=${DOMAIN:-www.easemybill.com}
+bad=(); good=()
+
+# 1. The app answers
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8000/api/health 2>/dev/null || echo 000)
+[ "$code" = 200 ] || code=$(docker exec wiseplus-api-1 python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=10).status)" 2>/dev/null || echo 000)
+[ "$code" = 200 ] && good+=("app answering") || bad+=("the app isn't answering on the server (code $code)")
+pub=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/health" || echo 000)
+[ "$pub" = 200 ] && good+=("https://$DOMAIN up") || bad+=("https://$DOMAIN isn't reachable (code $pub)")
+for c in wiseplus-api-1 wiseplus-db-1 wiseplus-plusweb-1; do
+  read -r cst crs < <(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$c" 2>/dev/null || echo "missing 0")
+  [ "$cst" = running ] || bad+=("$c is $cst")
+  [ "${crs:-0}" -gt 3 ] && bad+=("$c restarted $crs times")
+done
+
+# 2. Last night's backups
+local_last=$(ls -1t "$ROOT"/backups/wiseplus-*.sql.gz* 2>/dev/null | head -1)
+if [ -n "$local_last" ] && [ $(( $(date +%s) - $(stat -c %Y "$local_last") )) -lt 93600 ]; then
+  good+=("backup on the server ($(du -h "$local_last" | cut -f1))")
+else bad+=("no backup on the server in the last 26 hours"); fi
+off=$(cat /var/lib/wise-offsite/last-ok 2>/dev/null || true)
+if [ -n "$off" ] && [ $(( $(date +%s) - $(date -d "$off" +%s) )) -lt 93600 ]; then good+=("encrypted copy in S3")
+else bad+=("the off-server (S3) backup didn't finish in the last 26 hours (last good: ${off:-never})"); fi
+
+# 3. Disk, memory, errors
+used=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+[ "${used:-0}" -ge 85 ] && bad+=("disk is ${used}% full") || good+=("disk ${used}% used")
+avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+[ "${avail:-0}" -lt 200 ] && bad+=("only ${avail} MB memory free")
+errs=$(docker logs --since 24h wiseplus-api-1 2>&1 | grep -c 'Traceback' || true)
+[ "${errs:-0}" -gt 20 ] && bad+=("$errs app errors in the last 24 hours (docker logs wiseplus-api-1)")
+[ "${errs:-0}" -gt 0 ] && [ "${errs:-0}" -le 20 ] && good+=("$errs app error(s) overnight, under the limit")
+
+# 4. The data
+data=$(docker exec wiseplus-api-1 python -m app.health_check 2>/dev/null || echo '{"problems":["the data check could not run"],"notes":[],"yesterday":[]}')
+mapfile -t dprob < <(echo "$data" | python3 -c 'import json,sys;[print(x) for x in json.load(sys.stdin)["problems"]]' 2>/dev/null)
+mapfile -t dnote < <(echo "$data" | python3 -c 'import json,sys;[print(x) for x in json.load(sys.stdin)["notes"]]' 2>/dev/null)
+mapfile -t yday < <(echo "$data" | python3 -c 'import json,sys
+for r in json.load(sys.stdin)["yesterday"]:
+    print(f"{r[\"business\"]}: {r[\"bills\"]} bills, ₹{r[\"sales_paise\"]/100:,.0f}" + (f", {r[\"cancelled\"]} cancelled" if r["cancelled"] else ""))' 2>/dev/null)
+bad+=("${dprob[@]}")
+
+n=0; for x in "${bad[@]}"; do [ -n "$x" ] && n=$((n+1)); done
+if [ "$n" -eq 0 ]; then subject="Ease My Bill morning check: all good"; else subject="Ease My Bill morning check: $n problem$([ "$n" -gt 1 ] && echo s)"; fi
+msg="Morning check, $(date '+%a %d %b %Y %H:%M')"$'\n\n'
+if [ "$n" -gt 0 ]; then msg+="NEEDS A LOOK:"$'\n'; for x in "${bad[@]}"; do [ -n "$x" ] && msg+="- $x"$'\n'; done; msg+=$'\n'; fi
+if [ ${#dnote[@]} -gt 0 ] && [ -n "${dnote[0]}" ]; then msg+="WORTH A LOOK:"$'\n'; for x in "${dnote[@]}"; do msg+="- $x"$'\n'; done; msg+=$'\n'; fi
+if [ ${#yday[@]} -gt 0 ] && [ -n "${yday[0]}" ]; then msg+="YESTERDAY:"$'\n'; for x in "${yday[@]}"; do msg+="- $x"$'\n'; done; msg+=$'\n'; fi
+msg+="FINE: $(IFS=', '; echo "${good[*]}")"
+echo "$msg"
+[ "$QUIET" = "--quiet" ] || aws sns publish --region "$REGION" --topic-arn "$TOPIC" --subject "$subject" --message "$msg" >/dev/null || echo "couldn't send the email" >&2

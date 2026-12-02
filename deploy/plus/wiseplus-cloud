@@ -11,7 +11,8 @@
 #   wiseplus-cloud house <ids>       your own businesses (login ids, comma between): never billed, Daily cash sheet
 #   wiseplus-cloud whatsapp          connect WhatsApp (asks for the 4 values from Meta); "whatsapp off" to stop
 #   wiseplus-cloud signup open|first|closed   who may create a restaurant account
-#   wiseplus-cloud backup            database backup now (runs by itself at 4:40 am, keeps 7)
+#   wiseplus-cloud backup            database backup now (runs by itself at 4:40 am; keeps 2 days of all, then 1 a day for 14)
+#   wiseplus-cloud check             the morning check now (runs by itself at 8:20 am, emails the result)
 #   wiseplus-cloud export-tenant <login>          one business's data (zip) into backups/
 #   wiseplus-cloud restore-tenant <login> <zip>   put ONE business back from its backup (others untouched)
 #   wiseplus-cloud link              (re)connect the plus address to Wise's HTTPS server
@@ -136,7 +137,16 @@ backup() {
   fi
   [ -s "$out" ] || die "backup came out empty"
   chmod 600 "$out"
-  ls -1t "$ROOT"/backups/wiseplus-*.sql.gz* | tail -n +8 | xargs -r rm -f
+  # Keep: everything from the last 2 days (deploys make extra copies), then the latest copy of each day
+  # for 14 days. (Older ones are in S3: 35 daily, 13 monthly.)
+  local seen="" f d
+  for f in $(ls -1t "$ROOT"/backups/wiseplus-*.sql.gz* 2>/dev/null); do
+    d=$(basename "$f" | sed -E 's/^wiseplus-([0-9-]{10}).*/\1/')
+    if [[ "$d" < "$(date -d '14 days ago' +%F)" ]]; then rm -f "$f"
+    elif [[ "$d" < "$(date -d '1 day ago' +%F)" ]] && [[ " $seen " == *" $d "* ]]; then rm -f "$f"
+    fi
+    seen="$seen $d"
+  done
   say "  Backup saved: $out ($(du -h "$out" | cut -f1))"
 }
 
@@ -167,6 +177,8 @@ case "$cmd" in
     docker ps --format '{{.Names}}' | grep -qx wiseplus-db-1 && backup
     git -C "$SRC" pull --ff-only
     install -m 755 "$SRC/deploy/plus/wiseplus-cloud" /usr/local/bin/wiseplus-cloud
+    install -m 755 "$SRC/deploy/plus/morning-check" /usr/local/bin/wiseplus-morning-check
+    install -m 755 "$SRC/deploy/plus/offsite-backup" /usr/local/bin/wise-offsite-backup
     dc build && dc up -d && wait_up && link quiet
     say "  Now on: $(git -C "$SRC" log -1 --format='%h %s')" ;;
   gemini)
@@ -228,6 +240,7 @@ case "$cmd" in
   house) [ -n "${1:-}" ] || die "give the login ids, comma between"; put WISE_HOUSE_TENANTS "$1"; dc up -d api; wait_up; say "  Never billed, with Daily cash sheet: $1" ;;
   signup) case "${1:-}" in open|first|closed) put WISE_SIGNUP_MODE "$1"; dc up -d api; wait_up; say "  Sign-up is now: $1";; *) die "open, first or closed";; esac ;;
   backup) backup ;;
+  check) /usr/local/bin/wiseplus-morning-check "$@" ;;
   backups) ls -lh "$ROOT"/backups/ ;;
   export-tenant)
     [ -n "${1:-}" ] || die "give the business's login id, e.g. shakewallah"
