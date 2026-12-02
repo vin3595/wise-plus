@@ -50,7 +50,7 @@ a { color: var(--brand); }
 .error { color: var(--berry); margin: 0.4rem 0; font-weight: 500; }
 .stack { display: flex; flex-direction: column; gap: 1.1rem; }
 .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.35rem 0; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 0 1rem; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 1rem; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .splash { display: grid; place-items: center; min-height: 100vh; color: var(--ink-2); font-size: 1.1rem; padding: 1rem; text-align: center; }
@@ -689,7 +689,7 @@ body.screen-dark .powered { color: #6f6684; }
 .badge.ok-badge { background: #e5f4e4; border-color: #b9e1b6; color: #1d6b2a; }
 .recipe-line { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
 .copy-to { display: flex; flex-wrap: wrap; gap: 0.2rem; align-items: center; margin: 0.6rem 0; }
-.grid2.wide { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }
+.grid2.wide { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1rem; align-items: start; }
 @media (max-width: 760px) { .recipes { grid-template-columns: 1fr; } .recipe-owners { max-height: 34vh; } }
 
 /* ---------------------------------------------------------------- day close */
@@ -699,7 +699,7 @@ body.screen-dark .powered { color: #6f6684; }
 .checklist li.warn { background: #fff6e5; border: 1px solid #f5d08a; }
 .checklist li span { font-size: 0.88rem; color: var(--ink-2); }
 .banner.ok-banner { background: #e5f4e4; border-color: #b9e1b6; }
-.dayclose .grid2.wide { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+.dayclose .grid2.wide { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 
 /* ---------------------------------------------------------------- UPI that confirms itself */
 .upi-auto { text-align: center; max-width: 24rem; }
@@ -1270,3 +1270,18 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
 .price-line polyline { stroke: var(--brand); } .price-line circle { fill: var(--brand); }
 .sheet-last { white-space: nowrap; } .sheet-last.warn { color: #b45309; }
 .rec-row { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.attention { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.attention li { padding-left: 0.7rem; border-left: 3px solid var(--line); }
+.attention li.warn { border-left-color: #f59e0b; } .attention li .link { text-align: left; text-decoration: none; }
+.kept-vendor { margin: 1rem 0 0.4rem; font-size: 1rem; } .dup-group { padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+
+/* Nothing may stick out past the screen: card headers and button rows wrap on phones */
+.card-head { flex-wrap: wrap; }
+.card-head > :not(h2) { max-width: 100%; min-width: 0; }
+.card-head .row { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .row.nowrap { flex-wrap: wrap; }
+  .row > * { max-width: 100%; }
+  .btn { white-space: normal; text-align: center; }
+  input[type="month"], input[type="date"] { min-width: 0; max-width: 100%; }
+}

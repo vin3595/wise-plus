@@ -3,6 +3,7 @@ import { api, download } from "../api";
 import { useSession } from "../session";
 import type { Outlet } from "../types";
 import { Button, Card, ErrorText, Field, Input, Select, useAction, Tab, Tabs } from "../ui";
+import { CaPrints, WeeklyEmail } from "./CaPrints";
 
 interface Acc { company_name: string; ledgers: Record<string, string>; defaults: Record<string, string> }
 const LABELS: [string, string][] = [
@@ -22,7 +23,7 @@ function month(offset: number): [string, string] {
 
 /** Files for the accountant: Tally import and Excel registers. */
 export default function Accounts() {
-  const { can } = useSession();
+  const { can, me, has } = useSession();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState("");
   const [gstin, setGstin] = useState("");
@@ -57,6 +58,8 @@ export default function Accounts() {
         <Button disabled={busy} onClick={() => get(`/accounts/pack?${q}`, `accounts-pack-${d1}-to-${d2}.zip`)}>Download the CA pack</Button>
         <p className="muted small">Bank lines still “to check” (Money › Banks) are left out and listed in the README. On WhatsApp, send <strong>tally</strong> to get it there.</p>
       </Card>
+      <CaPrints d1={d1} d2={d2} company={me?.tenant.name || ""} gst={has("invoices")} />
+      <WeeklyEmail canEdit={can("tenant.settings")} />
       <Tabs id="accounts">
         <Tab label="Excel"><Card title="Excel for the accountant">
           <p className="muted">One workbook: every bill (sales register), GST by rate, HSN summary, day-wise money by payment mode, the purchase register, cash, credit notes, supplier payments, bank lines and a GST summary. Ready for GSTR-1 and GSTR-3B.</p>

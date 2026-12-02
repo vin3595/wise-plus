@@ -272,6 +272,63 @@ def kept(q: str | None = None, month: str | None = None, db: Session = Depends(g
     return out[:300]
 
 
+@router.get("/kept/duplicates")
+def kept_duplicates(db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.inventory_manage))) -> list[dict]:
+    """Bills that look scanned twice (Ease My Bill's 'Find duplicates'): same supplier and bill number, or same
+    supplier, date and total. Each group lists the copies, the saved one first."""
+    groups: dict[tuple, list[dict]] = {}
+    for b in kept(None, None, db, auth):
+        v = (b["vendor"] or "").strip().lower()
+        if not v:
+            continue
+        keys = []
+        if b["invoice_no"]:
+            keys.append(("no", v, b["invoice_no"].strip().lower()))
+        if b["invoice_date"] and b["total_paise"]:
+            keys.append(("amt", v, b["invoice_date"], b["total_paise"]))
+        for k in keys:
+            groups.setdefault(k, []).append(b)
+    seen, out = set(), []
+    for k, bills in sorted(groups.items(), key=lambda kv: kv[0][0] != "no"):      # same bill number first
+        ids = tuple(sorted(x["id"] for x in bills))
+        if len(bills) < 2 or ids in seen:
+            continue
+        seen.add(ids)
+        bills.sort(key=lambda x: (x["purchase_id"] is None, x["scanned_at"]))
+        out.append({"why": "same bill number" if k[0] == "no" else "same date and total", "vendor": bills[0]["vendor"], "bills": bills})
+    return out
+
+
+@router.get("/kept/zip")
+def kept_zip(month: str, db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.inventory_manage))):
+    """Every kept bill photo / PDF of a month in one ZIP, named date - supplier - bill no., for the CA."""
+    import io
+    import re as _re
+    import zipfile
+    from fastapi.responses import Response
+    if not _re.match(r"^\d{4}-(0[1-9]|1[0-2])$", month or ""):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Month should look like 2026-11")
+    buf = io.BytesIO()
+    n = 0
+    used: set[str] = set()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for b in kept(None, month, db, auth):
+            row = db.get(ScannedBill, uuid.UUID(b["id"]))
+            if not row or not row.file_path or not os.path.exists(row.file_path):
+                continue
+            ext = row.file_path.rsplit(".", 1)[-1]
+            base = _re.sub(r"[^A-Za-z0-9 ._-]", "-", " - ".join(x for x in [str(b["invoice_date"] or b["scanned_at"][:10]), b["vendor"] or "bill", b["invoice_no"] or ""] if x))[:120]
+            name, i = f"{base}.{ext}", 2
+            while name in used:
+                name, i = f"{base} ({i}).{ext}", i + 1
+            used.add(name)
+            z.write(row.file_path, name)
+            n += 1
+    if not n:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No bill photos kept for {month}")
+    return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="bills-{month}.zip"'})
+
+
 @router.get("/kept/{bill_id}/file")
 def kept_file(bill_id: uuid.UUID, db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.inventory_manage))):
     from fastapi.responses import FileResponse

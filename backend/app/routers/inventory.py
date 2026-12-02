@@ -100,6 +100,7 @@ class PrepIn(BaseModel):
     outlet_id: uuid.UUID
     stock_item_id: uuid.UUID
     made_m: int = Field(gt=0)                # how much was made, base-unit thousandths
+    shelf_days: int | None = Field(default=None, ge=1, le=730)   # wise-plus: lot expiry (the item's last one if not given)
 
 
 class WasteLineIn(BaseModel):
@@ -578,6 +579,9 @@ def make_prep(body: PrepIn, auth: Auth = Depends(require(Perm.inventory_manage))
     out = {"made_m": body.made_m, "unit": item.unit}
     if auth.can(Perm.costing_view):
         out["cost_paise"] = cost
+    from ..stockplus.lots import create_lot, lot_out     # wise-plus: every batch is a numbered lot with a label
+    lot = create_lot(db, auth.tenant_id, body.outlet_id, item, body.made_m, cost, ref, auth.user_id, body.shelf_days)
+    out["lot"] = lot_out(lot, item, auth.can(Perm.costing_view))
     return out
 
 

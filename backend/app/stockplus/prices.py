@@ -90,7 +90,11 @@ def _watch(db: Session, tenant_id: uuid.UUID) -> PriceWatch:
 @router.get("/prices/alerts")
 def price_alerts(days: int = 90, auth: Auth = Depends(require(Perm.costing_view)), db: Session = Depends(get_db)) -> dict:
     """Purchases in the last `days` where an item cost more (or less) than the time before by more than the limit."""
-    w = _watch(db, auth.tenant_id)
+    return compute_alerts(db, auth.tenant_id, days)
+
+
+def compute_alerts(db: Session, tenant_id: uuid.UUID, days: int = 90) -> dict:
+    w = _watch(db, tenant_id)
     days = max(7, min(days, 365))
     since = date.today() - timedelta(days=days)
     items = {i.id: i for i in db.scalars(select(StockItem))}

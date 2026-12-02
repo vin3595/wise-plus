@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import InstallApp from "./components/InstallApp";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3, ChefHat, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, NotebookPen, Archive, BellRing, Package, PanelLeftClose, PanelLeftOpen, Receipt,
-  ChevronLeft, IdCard, Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
+  ChevronLeft, FileText, IdCard, Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
 import { useSession } from "./session";
 import Setup from "./pages/Setup";
 import Login from "./pages/Login";
@@ -71,7 +71,7 @@ import { EmbMark, PoweredBy, SUPPORT_LABEL, supportWa } from "./components/Brand
 
 const ICONS: Record<string, LucideIcon> = {
   "Home": LayoutDashboard, "Orders": ClipboardList, "Kitchen display": ChefHat, "Bills": Receipt,
-  "Cash": Wallet, "Petty expenses": Receipt, "Staff & salary": IdCard, "Supplier dues": Truck, "Banks": Landmark, "Daily sheets": NotebookPen, "Bill keeper": Archive, "Table requests": BellRing, "Reports": BarChart3, "Stock": Package, "Purchases": Package, "Customers": UsersIcon, "Getting started": Rocket,
+  "Cash": Wallet, "Cash & expenses": Wallet, "Suppliers": Truck, "Reports & accounts": BarChart3, "B2B invoices": FileText, "Petty expenses": Receipt, "Staff & salary": IdCard, "Supplier dues": Truck, "Banks": Landmark, "Daily sheets": NotebookPen, "Bill keeper": Archive, "Table requests": BellRing, "Reports": BarChart3, "Stock": Package, "Purchases": Package, "Customers": UsersIcon, "Getting started": Rocket,
   "Menu": UtensilsCrossed, "Outlets and screens": Store, "Staff": UserCog, "Settings": SettingsIcon,
 };
 
@@ -89,18 +89,20 @@ function Shell({ children }: { children: ReactNode }) {
     { label: "Kitchen display", section: "Counter", pages: [["/kds", "Kitchen display", pos && can("kds.view")]] },
     { label: "Table requests", section: "Counter", pages: [["/floor", "Table requests", pos && can("kot.send")]] },
     { label: "Bills", section: "Counter", pages: [["/bills", "Bills", pos && can("billing")]] },
-    { label: "Cash", section: "Money", pages: [["/cash", "Cash", pos && can("cash.expected")], ["/day-close", "Day close", pos && can("day.close")]] },
-    { label: "Petty expenses", section: "Money", pages: [["/expenses", "Petty expenses", can("billing")]] },
-    { label: "Daily sheets", section: "Money", pages: [["/sheets", "Daily sheets", has("sheets") && can("reports.view")], ["/vijay-ras", "Vijay Ras", has("sheets") && can("reports.view")]] },
-    { label: "Staff & salary", section: "Money", pages: [["/staff", "Staff & salary", has("staff") && can("staff.manage")]] },
-    { label: "B2B invoices", section: "Money", pages: [["/invoices", "B2B invoices", has("invoices") && can("invoices.manage")]] },
-    { label: "Bill keeper", section: "Money", pages: [["/purchase-bills", "Purchase bills", (has("stock") || has("bills")) && can("inventory.manage")],
-      ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
-    { label: "Supplier dues", section: "Money", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")]] },
-    { label: "Banks", section: "Money", pages: [["/banks", "Banks", can("banks.manage")]] },
-    { label: "Reports", section: "Money", pages: [["/reports", "Reports", can("reports.view")], ["/accounts", "Accounts and Tally", can("reports.view")], ["/vouchers", "Vouchers (CA)", can("reports.view")]] },
-    { label: has("stock") ? "Stock" : "Purchases", section: "Stock and customers", pages: [["/stock", has("stock") ? "Stock" : "Purchases", (has("stock") || has("bills")) && can("stock.count")]] },
-    { label: "Customers", section: "Stock and customers", pages: [["/customers", "Customers", pos && can("loyalty.manage")], ["/feedback", "Feedback", pos && can("reports.view")], ["/offers", "WhatsApp offers", pos && can("menu.view")], ["/broadcast", "WhatsApp broadcast", pos && can("loyalty.manage")]] },
+    // Day to day: one entry each, the related screens are tabs inside
+    { label: "Cash & expenses", section: "Day to day", pages: [["/cash", "Cash", pos && can("cash.expected")], ["/day-close", "Day close", pos && can("day.close")],
+      ["/expenses", "Petty expenses", can("billing")], ["/sheets", "Daily sheets", has("sheets") && can("reports.view")], ["/vijay-ras", "Vijay Ras", has("sheets") && can("reports.view")]] },
+    { label: "Staff & salary", section: "Day to day", pages: [["/staff", "Staff & salary", has("staff") && can("staff.manage")]] },
+    // Buying: stock, and everything about suppliers
+    { label: has("stock") ? "Stock" : "Purchases", section: "Buying", pages: [["/stock", has("stock") ? "Stock" : "Purchases", (has("stock") || has("bills")) && can("stock.count")]] },
+    { label: "Suppliers", section: "Buying", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")],
+      ["/purchase-bills", "Purchase bills", (has("stock") || has("bills")) && can("inventory.manage")], ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
+    // Selling: walk-in customers and business customers
+    { label: "Customers", section: "Selling", pages: [["/customers", "Customers", pos && can("loyalty.manage")], ["/feedback", "Feedback", pos && can("reports.view")], ["/offers", "WhatsApp offers", pos && can("menu.view")], ["/broadcast", "WhatsApp broadcast", pos && can("loyalty.manage")]] },
+    { label: "B2B invoices", section: "Selling", pages: [["/invoices", "B2B invoices", has("invoices") && can("invoices.manage")]] },
+    // Accounts: numbers, banks and the CA
+    { label: "Reports & accounts", section: "Accounts", pages: [["/reports", "Reports", can("reports.view")], ["/accounts", "Accounts and Tally", can("reports.view")],
+      ["/vouchers", "Vouchers (CA)", can("reports.view")], ["/banks", "Banks", can("banks.manage")]] },
     { label: "Getting started", section: "Setup", pages: [["/start", "Getting started", can("tenant.settings")]] },
     { label: "Menu", section: "Setup", pages: [["/menu", "Items", (pos || has("stock")) && can("menu.manage")], ["/barcodes", "Barcodes", (pos || has("stock")) && can("menu.view")], ["/outlet-menu", "Outlet prices", pos && can("menu.override")],
       ["/tax", "Tax", pos && can("menu.manage")], ["/kitchen", "Kitchen and printers", pos && (can("menu.manage") || can("outlets.manage"))]] },

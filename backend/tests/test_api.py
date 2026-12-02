@@ -720,7 +720,16 @@ def test_prep_items_batch_and_made_fresh(client):
     assert client.put(f"/api/inventory/recipes/prep/{chut['id']}", headers=h(tok), json={"lines": [
         {"stock_item_id": cor["id"], "qty_m": 500_000}, {"stock_item_id": mayo["id"], "qty_m": 1000}]}).status_code == 422
     # Batch-made: make 1.2 kg; the sale takes 30 g chutney.
-    assert client.post("/api/inventory/prep", headers=h(tok), json={"outlet_id": oid, "stock_item_id": chut["id"], "made_m": 1_200_000}).json()["cost_paise"] == 12000
+    made = client.post("/api/inventory/prep", headers=h(tok), json={"outlet_id": oid, "stock_item_id": chut["id"], "made_m": 1_200_000, "shelf_days": 3}).json()
+    assert made["cost_paise"] == 12000
+    # every batch is a numbered lot with an EAN-13 label and an expiry date
+    lot = made["lot"]
+    assert lot["lot_no"].startswith("L-") and len(lot["barcode"]) == 13 and lot["barcode"].startswith("29") and lot["days_left"] == 3
+    assert client.get(f"/api/inventory/lots/scan/{lot['barcode']}", headers=h(tok)).json()["id"] == lot["id"]
+    assert client.get(f"/api/inventory/lots/scan/{lot['lot_no']}", headers=h(tok)).json()["name"] == chut["name"]
+    assert [x["id"] for x in client.get("/api/inventory/lots", headers=h(tok), params={"outlet_id": oid}).json()] == [lot["id"]]
+    adj = client.post(f"/api/inventory/lots/{lot['id']}/adjust", headers=h(tok), json={"left_m": 0, "note": "used up"}).json()
+    assert adj["left_m"] == 0 and client.get("/api/inventory/lots", headers=h(tok), params={"outlet_id": oid}).json() == []
     client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
     asha = client.post("/api/auth/pin", json={"login_id": "preptest", "outlet_id": oid, "pin": "7311"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
@@ -1747,3 +1756,31 @@ def test_recurring_expenses(client):
     assert sk["item"]["done"] and sk["expense"] is None
     exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": today.replace(day=1).isoformat(), "date_to": today.isoformat()}).json()
     assert [e["what"] for e in exp["expenses"]] == ["Shop rent"]
+
+
+
+def test_home_attention_and_weekly_summary(client, monkeypatch):
+    from app.config import get_settings
+    from app import modules as _mods
+    t = signup(client, "attentiontest", "9829000197")
+    tok = t["token"]
+    monkeypatch.setattr(get_settings(), "house_tenants", t["tenant"]["login_id"])
+    _mods._cache.clear()
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Main", "code": "AT"}).json()["id"]
+    assert client.get("/api/home/attention", headers=h(tok)).json() == []
+    client.post("/api/expenses/recurring", headers=h(tok), json={"outlet_id": oid, "label": "Shop rent", "category": "Rent", "amount_paise": 2500000, "day": 1})
+    att = client.get("/api/home/attention", headers=h(tok)).json()
+    assert [a["key"] for a in att] == ["recurring"] and "Shop rent" in att[0]["text"]
+    # weekly email: settings, and a sample sent to the address given
+    sent = []
+    monkeypatch.setattr("app.services.otp.send_mail", lambda to, subject, text, html=None, settings=None: sent.append((to, subject, text)))
+    monkeypatch.setattr(get_settings(), "mail_user", "x@example.com")
+    monkeypatch.setattr(get_settings(), "mail_password", "pw")
+    r = client.put("/api/tenant/weekly-report", headers=h(tok), params={"test": True}, json={"enabled": True, "email": "owner@example.com"})
+    assert r.status_code == 200, r.text
+    assert r.json()["to"] == ["owner@example.com"] and sent and sent[0][0] == "owner@example.com" and "Shop rent" in sent[0][2]
+    from app.attention import send_weekly
+    from app.core.kds import business_date
+    sent.clear()
+    assert send_weekly(business_date()) >= 1 and sent[0][1].startswith("attentiontest") is False

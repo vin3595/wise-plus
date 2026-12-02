@@ -1,6 +1,6 @@
 import { AskBox } from "../components/AskBox";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { formatPaise } from "../money";
 import { useSession } from "../session";
@@ -60,9 +60,27 @@ export default function Home() {
       {me.tenant.status === "read_only" && <div className="banner warn">Subscription expired. The app is read-only.</div>}
       <PushToggle compact />
       {can("reports.view") && <AskBox />}
+      <Attention />
       {can("reports.view") && <TodayCard />}
       {can("approve") && <OwnerAlerts quietWhenEmpty={false} />}
       <CashAlerts onHome />
     </div>
+  );
+}
+
+
+/** What needs you today: bills to check, dearer buys, bills due, overdue customers, sheets, expiring lots. */
+function Attention() {
+  const [list, setList] = useState<{ key: string; text: string; link: string; tone: string }[]>([]);
+  const navigate = useNavigate();
+  useEffect(() => { api<typeof list>("/home/attention").then(setList).catch(() => setList([])); }, []);
+  if (!list.length) return null;
+  return (
+    <Card title="Needs you">
+      <ul className="attention">
+        {list.map((a) => (
+          <li key={a.key} className={a.tone}><button type="button" className="link" onClick={() => navigate(a.link)}>{a.text} ›</button></li>))}
+      </ul>
+    </Card>
   );
 }

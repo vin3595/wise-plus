@@ -159,7 +159,7 @@ select.pick-one { border-color: var(--amber); min-width: 11rem; }
 .due-big { font-family: var(--font-num); font-size: 2rem; font-weight: 600; margin: 0 0 0.75rem; letter-spacing: -0.02em; }
 .due-big .muted { font-size: 1rem; font-weight: 400; }
 .entry-form { border: 1px solid var(--line); border-radius: var(--r-l, 12px); padding: 0.9rem; margin: 0.75rem 0; background: var(--card-2); }
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.6rem 0.9rem; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.6rem 0.9rem; }
 tr.clickable { cursor: pointer; }
 td.num.paid { color: var(--mint); }
 @media (max-width: 759px) { .stack > .card table.table td, .stack > .card table.table th { padding-left: 0.4rem; padding-right: 0.4rem; } }

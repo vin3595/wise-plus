@@ -643,6 +643,15 @@ def normalize_bill(raw: dict) -> dict:
         disc_pct = _sanitize_number(it.get("discount_percent"))
         disc_amt = _sanitize_number(it.get("discount_amount"))
         has_discount = bool((disc_pct and disc_pct > 0) or (disc_amt and disc_amt > 0))
+        raw_tax = _sanitize_number(it.get("tax_rate"))
+        # wise-plus: the reader sometimes copies the "Disc %" column into GST (e.g. MDH 2 × 90.48, Disc 18%,
+        # amount 148.39 read as GST 18%). When the line amount only adds up with that % taken off, it is a
+        # discount: move it, and let the bill's own tax totals give the real GST rate below.
+        disc_was_tax = False
+        if not has_discount and raw_tax and qty and unit_price and total and qty * unit_price > total:
+            implied = (1 - total / (qty * unit_price)) * 100
+            if abs(implied - raw_tax) <= 0.6:
+                disc_pct, has_discount, disc_was_tax = raw_tax, True, True
 
         qty, unit_price, total, reconciled = _reconcile_line_item(
             name, qty, unit_price, total, has_discount=(has_discount or bool(out.get("global_discount_percent") or out.get("global_discount_amount"))),
@@ -668,9 +677,11 @@ def normalize_bill(raw: dict) -> dict:
         hsn = _sanitize_str(it.get("hsn"))
         if hsn:
             item_out["hsn"] = hsn
-        tax_rate = _sanitize_number(it.get("tax_rate"))
+        tax_rate = None if disc_was_tax else _sanitize_number(it.get("tax_rate"))
         if tax_rate is not None:
             item_out["tax_rate"] = round(float(tax_rate), 2)
+        if disc_was_tax:
+            item_out["gst_from_bill_totals"] = True
         # Sprint 2026-07 (updated): unit_price now carries the wholesale
         # "Basic Rate" per the user's requirement (it's what the buyer pays,
         # not the MRP retail sticker). We ALSO capture the MRP separately
@@ -691,6 +702,8 @@ def normalize_bill(raw: dict) -> dict:
         if taxable_value is not None:
             item_out["taxable_value"] = round(float(taxable_value), 2)
         out["items"].append(item_out)
+
+    _gst_for_moved_discounts(out)
 
     # ------------------------------------------------------------------
     # Sprint C+ safety net: if OCR extracted NEITHER per-line NOR global
@@ -911,6 +924,33 @@ def normalize_bill(raw: dict) -> dict:
     _reconstruct_missing_gst(out)
 
     return out
+
+
+def _gst_for_moved_discounts(out: dict) -> None:
+    """Lines whose 'GST' was really their discount get the rate the bill's tax totals leave for them:
+    (bill tax − tax of the other lines) ÷ their amount, rounded to the nearest GST slab. Without bill tax
+    totals, the rate most lines of the bill have."""
+    moved = [i for i in out["items"] if i.get("gst_from_bill_totals")]
+    if not moved:
+        return
+    slabs = (0, 5, 12, 18, 28)
+    others = [i for i in out["items"] if not i.get("gst_from_bill_totals") and i.get("tax_rate") is not None and i.get("total")]
+    bill_tax = sum(x or 0 for x in (out.get("cgst_amount"), out.get("sgst_amount"), out.get("igst_amount"))) or (out.get("tax") or 0)
+    base = sum(i["total"] or 0 for i in moved)
+    rate = None
+    if bill_tax and base:
+        left = bill_tax - sum(i["total"] * i["tax_rate"] / 100 for i in others)
+        guess = left / base * 100
+        best = min(slabs, key=lambda r: abs(r - guess))
+        if abs(best - guess) <= 1.5:
+            rate = best
+    if rate is None and others:
+        rates = [i["tax_rate"] for i in others]
+        rate = max(set(rates), key=rates.count)
+    for i in moved:
+        i.pop("gst_from_bill_totals", None)
+        if rate is not None:
+            i["tax_rate"] = float(rate)
 
 
 def _reconstruct_missing_gst(out: dict) -> None:

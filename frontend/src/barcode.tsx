@@ -40,6 +40,19 @@ export function Ean13({ code, height = 40 }: { code: string; height?: number }) 
   );
 }
 
+/** The same EAN-13 as an SVG string, for label pages printed in a new window. */
+export function ean13Svg(code: string, height = 40): string {
+  if (!isEan13(code)) return `<span>${code}</span>`;
+  const bits = eanBits(code);
+  const guard = new Set([0, 1, 2, 45, 46, 47, 48, 49, 92, 93, 94]);
+  const w = bits.length + 18;
+  const bars = [...bits].map((b, i) => (b === "1" ? `<rect x="${i + 9}" y="0" width="1" height="${guard.has(i) ? height + 5 : height}" fill="#000"/>` : "")).join("");
+  return `<svg viewBox="0 0 ${w} ${height + 10}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">${bars}`
+    + `<text x="3" y="${height + 9}" font-size="9" font-family="monospace">${code[0]}</text>`
+    + `<text x="33" y="${height + 9}" font-size="9" font-family="monospace" text-anchor="middle" letter-spacing="1.2">${code.slice(1, 7)}</text>`
+    + `<text x="79" y="${height + 9}" font-size="9" font-family="monospace" text-anchor="middle" letter-spacing="1.2">${code.slice(7)}</text></svg>`;
+}
+
 /* ------------------------------------------------------------------ a hand scanner types fast and presses Enter */
 
 /** Calls onScan when a USB / Bluetooth scanner "types" a code anywhere on the page (not into a text box someone is

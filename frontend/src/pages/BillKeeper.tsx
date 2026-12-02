@@ -23,6 +23,20 @@ export default function BillKeeper() {
   const [open, setOpen] = useState<Kept | null>(null);
   useBack(!!open, () => setOpen(null));
   const [file, setFile] = useState<string | null>(null);
+  const [byVendor, setByVendor] = useState(false);
+  const [dups, setDups] = useState<{ why: string; vendor: string; bills: Kept[] }[] | null>(null);
+  const [zipErr, setZipErr] = useState<string | null>(null);
+  const [zipping, setZipping] = useState(false);
+  /** The month's bill photos in one ZIP, named date - supplier - bill no. (for the CA). */
+  const zip = async () => {
+    setZipErr(null); setZipping(true);
+    try {
+      const r = await fetch(`/api/inventory/purchases/scan/kept/zip?month=${month}`, { headers: { Authorization: `Bearer ${tokenStore.get()}` } });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail || "Couldn't make the ZIP");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await r.blob()); a.download = `bills-${month}.zip`; a.click();
+    } catch (e) { setZipErr(e instanceof Error ? e.message : "Couldn't make the ZIP"); } finally { setZipping(false); }
+  };
   useEffect(() => {
     setRows(null);
     const t = setTimeout(() => {
@@ -75,12 +89,32 @@ export default function BillKeeper() {
           <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />
           {month && <button className="link small" onClick={() => setMonth("")}>All months</button>}
         </div>
+        <div className="row wrap">
+          <label className="row nowrap small"><input type="checkbox" checked={byVendor} onChange={(e) => setByVendor(e.target.checked)} /> Group by supplier</label>
+          <button className="btn btn-ghost" onClick={() => api<typeof dups>("/inventory/purchases/scan/kept/duplicates").then(setDups)}>Find duplicates</button>
+          {month && <button className="btn btn-ghost" disabled={zipping} onClick={zip}><Download size={16} aria-hidden /> {zipping ? "Making the ZIP…" : "Download month (ZIP)"}</button>}
+        </div>
+        {zipErr && <p className="error" role="alert">{zipErr}</p>}
       </Card>
+      {dups && (
+        <Card title={dups.length ? `Looks scanned twice (${dups.length})` : "No duplicates found"} actions={<button className="link" onClick={() => setDups(null)}>Close</button>}>
+          {dups.map((g, i) => (
+            <div key={i} className="dup-group">
+              <p className="small"><strong>{g.vendor}</strong> · {g.why}</p>
+              <div className="row wrap">{g.bills.map((k) => (
+                <button key={k.id} className="btn btn-ghost" onClick={() => show(k)}>{k.invoice_no || "no number"} · {day(k.invoice_date, k.scanned_at)} · {formatPaise(k.total_paise)} · {k.status === "saved" ? "saved" : "not saved"}</button>))}</div>
+            </div>))}
+          {dups.length > 0 && <p className="muted small">Saved ones are listed first. A copy that's also saved in Purchases is a double entry: delete it under Purchase bills.</p>}
+        </Card>)}
       {!rows ? <p className="muted">Loading…</p> : rows.length === 0 ? <Card><p className="muted">No bills {q || month ? "match" : "yet"}. Scan one under Purchases, or send a photo on WhatsApp.</p></Card> : (
         <>
           <p className="small muted">{rows.length} bill{rows.length === 1 ? "" : "s"} · {formatPaise(total)}</p>
+          {(byVendor ? Object.entries(rows.reduce<Record<string, Kept[]>>((g, k) => { (g[k.vendor || "Unknown supplier"] ||= []).push(k); return g; }, {}))
+            .sort((a, b) => b[1].reduce((s, k) => s + k.total_paise, 0) - a[1].reduce((s, k) => s + k.total_paise, 0)) : [["", rows] as [string, Kept[]]]).map(([vendor, list]) => (
+          <div key={vendor || "all"}>
+          {vendor && <h3 className="kept-vendor">{vendor} <span className="muted small">· {list.length} · {formatPaise(list.reduce((s, k) => s + k.total_paise, 0))}</span></h3>}
           <div className="kept-grid">
-            {rows.map((k) => (
+            {list.map((k) => (
               <button key={k.id} className="kept-card" onClick={() => show(k)}>
                 <div className="kept-thumb">{k.thumbnail ? <img src={k.thumbnail} alt="" /> : <FileText size={32} aria-hidden />}</div>
                 <div className="kept-info">
@@ -92,6 +126,7 @@ export default function BillKeeper() {
                 </div>
               </button>))}
           </div>
+          </div>))}
         </>)}
     </div>
   );

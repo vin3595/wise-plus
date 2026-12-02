@@ -197,6 +197,12 @@ def run(day: date | None = None, force: bool = False) -> int:
         except Exception:  # noqa: BLE001 - one bad number mustn't stop the rest
             log.exception("nightly: sending to …%s failed", p10[-4:])
     log.info("nightly: %s summaries sent for %s", sent, day)
+    if day.weekday() == 0:          # wise-plus: Monday night, last week's summary email to those who asked for it
+        try:
+            from ..attention import send_weekly
+            log.info("weekly: %s emails sent", send_weekly(day - timedelta(days=1)))
+        except Exception:  # noqa: BLE001
+            log.exception("weekly report")
     return sent
 
 

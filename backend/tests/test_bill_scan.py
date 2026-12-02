@@ -207,6 +207,16 @@ def test_scan_endpoint_drafts_and_remembers(monkeypatch):
     assert r.status_code == 200, r.text
     assert r.json()["purchase_id"] == p.json()["id"] and r.json()["invoice_no"] == "SD-77"
 
+    # Library: the same bill scanned twice is found, and a month's photos come as one ZIP
+    dups = c.get("/api/inventory/purchases/scan/kept/duplicates", headers=h(tok)).json()
+    assert dups and dups[0]["why"] == "same bill number" and dups[0]["bills"][0]["purchase_id"] == p.json()["id"]
+    z = c.get("/api/inventory/purchases/scan/kept/zip", headers=h(tok), params={"month": "2026-11"})
+    assert z.status_code == 200 and z.content[:2] == b"PK"
+    import zipfile as _zf
+    names = _zf.ZipFile(_io.BytesIO(z.content)).namelist()
+    assert any(n.startswith("2026-11-13 - Saras Dairy - SD-77") for n in names), names
+    assert c.get("/api/inventory/purchases/scan/kept/zip", headers=h(tok), params={"month": "2026-01"}).status_code == 404
+
     # Not a bill
     async def selfie(png):
         return {"type": "RANDOM_PHOTO", "confidence": 97, "reason": "a photo of a cup", "accepted": False, "should_warn": False}
@@ -218,3 +228,18 @@ def test_scan_endpoint_drafts_and_remembers(monkeypatch):
     asha = _asha
     r = c.post("/api/inventory/purchases/scan", headers=h(asha), data={"outlet_id": out["id"]}, files={"file": ("b.jpg", b"jpegbytes", "image/jpeg")})
     assert r.status_code == 403
+
+
+def test_disc_column_read_as_gst_is_moved_to_discount():
+    """Mutha Provision bill: Disc 18% on the MDH lines was read as GST 18%; the amounts prove it's a discount,
+    and the bill's tax totals give the real 5%."""
+    from app.purchases_ai.extraction import normalize_bill
+    items = [{"name": "Amul Mozrella", "quantity": 12, "unit_price": 495.24, "total": 5942.88, "tax_rate": 5},
+             {"name": "Pasta Penne", "quantity": 2, "unit_price": 169.49, "total": 338.98, "tax_rate": 18},
+             {"name": "Mdh Chaat Masala", "quantity": 2, "unit_price": 90.48, "total": 148.39, "tax_rate": 18},
+             {"name": "Mdh White Pepper", "quantity": 5, "unit_price": 220.95, "total": 905.90, "tax_rate": 18}]
+    tax = 5942.88 * .05 + 338.98 * .18 + (148.39 + 905.90) * .05
+    b = normalize_bill({"vendor": "Mutha", "items": items, "cgst_amount": round(tax / 2, 2), "sgst_amount": round(tax / 2, 2)})
+    by = {i["name"]: i for i in b["items"]}
+    assert by["Mdh Chaat Masala"]["discount_percent"] == 18 and by["Mdh Chaat Masala"]["tax_rate"] == 5
+    assert by["Mdh White Pepper"]["tax_rate"] == 5 and by["Pasta Penne"]["tax_rate"] == 18 and "discount_percent" not in by["Pasta Penne"]

@@ -1,6 +1,7 @@
 import { useBack } from "../useBack";
 import MergeInto from "../components/MergeInto";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ean13Svg, useHandScanner } from "../barcode";
 import { DeleteBillsDialog } from "../components/DeleteBillsDialog";
 import { api, newId } from "../api";
 import { formatPaise, inputToPaise, paiseToInput } from "../money";
@@ -588,6 +589,8 @@ function RecipesTab({ outletId, items, costs }: { outletId: string; items: Stock
 function PrepTab({ outletId, items, costs, onSaved }: { outletId: string; items: StockItem[]; costs: boolean; onSaved: () => void }) {
   const [prepId, setPrepId] = useState("");
   const [made, setMade] = useState("");
+  const [shelf, setShelf] = useState("");
+  const [lotsBump, setLotsBump] = useState(0);
   const [waste, setWaste] = useState<{ item: StockItem; qty: string; reason: string }[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const prep = items.filter((i) => i.kind === "prep" && i.is_active && !i.made_on_sale);
@@ -599,10 +602,13 @@ function PrepTab({ outletId, items, costs, onSaved }: { outletId: string; items:
         <p className="muted small">E.g. dry fruit crush from badam and pista. The ingredients come out of stock and the crush goes in.</p>
         <Field label="What was made"><Select value={prepId} onChange={(e) => setPrepId(e.target.value)}><option value="">Pick…</option>{prep.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field>
         {p && <Field label={`How much (${p.unit})`} hint={p.yield_m ? `One batch makes ${fmtQty(p.yield_m, p.unit)}` : undefined}><Input inputMode="decimal" value={made} onChange={(e) => setMade(e.target.value)} /></Field>}
+        {p && <Field label="Keeps for (days)" hint="For the expiry on the label. Empty: same as its last batch"><Input inputMode="numeric" value={shelf} onChange={(e) => setShelf(e.target.value)} style={{ maxWidth: 120 }} /></Field>}
         <ErrorText error={a.error} />
         <Button disabled={a.busy || !p || !parseQty(made)} onClick={() => a.run(async () => {
-          const r = await api<{ cost_paise?: number }>("/inventory/prep", { body: { outlet_id: outletId, stock_item_id: prepId, made_m: parseQty(made) } });
-          setMsg(`${p!.name}: ${fmtQty(parseQty(made)!, p!.unit)} added${costs && r.cost_paise != null ? `, cost ${formatPaise(r.cost_paise)}` : ""}.`); setMade(""); onSaved();
+          const r = await api<{ cost_paise?: number; lot?: Lot }>("/inventory/prep", { body: { outlet_id: outletId, stock_item_id: prepId, made_m: parseQty(made), shelf_days: Number(shelf) || null } });
+          setMsg(`${p!.name}: ${fmtQty(parseQty(made)!, p!.unit)} added${costs && r.cost_paise != null ? `, cost ${formatPaise(r.cost_paise)}` : ""}${r.lot ? `. Lot ${r.lot.lot_no}` : ""}.`); setMade(""); onSaved();
+          setLotsBump((n) => n + 1);
+          if (r.lot) printLabels([r.lot]);
         })}>Save</Button>
         {prep.length === 0 && <p className="muted small">Add a stock item with type "Made here" and give it a recipe first.</p>}
       </Card>
@@ -624,7 +630,62 @@ function PrepTab({ outletId, items, costs, onSaved }: { outletId: string; items:
         })}>Save wastage</Button>
       </Card>
       {msg && <p className="ok">{msg}</p>}
+      <LotsCard outletId={outletId} bump={lotsBump} />
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ production lots (from Ease My Bill)
+
+interface Lot { id: string; lot_no: string; barcode: string; name: string; unit: string; made_on: string; expires_on: string | null; made_m: number; left_m: number; expired: boolean; days_left: number | null }
+const lotDay = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" });
+
+/** Labels for the jars / boxes of a batch: name, lot, made and use-by dates, barcode. 50 × 25 mm each. */
+function printLabels(lots: Lot[], copies = 1) {
+  const one = (l: Lot) => `<div class="lab"><b>${l.name.replace(/</g, "&lt;")}</b><span>Lot ${l.lot_no} · ${fmtQty(l.made_m, l.unit)}</span>
+    <span>Made ${lotDay(l.made_on)}${l.expires_on ? ` · Use by <b>${lotDay(l.expires_on)}</b>` : ""}</span>${ean13Svg(l.barcode, 30)}</div>`;
+  const w = window.open("", "_blank");
+  if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Labels</title><style>@page{size:50mm 25mm;margin:0}body{margin:0;font:9px system-ui,sans-serif}
+    .lab{width:50mm;height:25mm;box-sizing:border-box;padding:1.5mm 2mm;display:flex;flex-direction:column;gap:0.3mm;page-break-after:always;overflow:hidden}
+    .lab b{font-size:10px}.lab svg{height:11mm;width:100%}@media screen{.lab{border:1px dashed #bbb;margin:4px}}</style></head>
+    <body>${lots.flatMap((l) => Array.from({ length: copies }, () => one(l))).join("")}<script>setTimeout(()=>print(),300)</script></body></html>`);
+  w.document.close();
+}
+
+function LotsCard({ outletId, bump }: { outletId: string; bump: number }) {
+  const [lots, setLots] = useState<Lot[] | null>(null);
+  const [code, setCode] = useState("");
+  const [found, setFound] = useState<Lot | null>(null);
+  const [copies, setCopies] = useState("1");
+  const { busy, error, run } = useAction();
+  const load = useCallback(() => api<Lot[]>(`/inventory/lots?outlet_id=${outletId}`).then(setLots).catch(() => setLots([])), [outletId]);
+  useEffect(() => { load(); }, [load, bump]);
+  const look = (c: string) => run(async () => { setFound(await api<Lot>(`/inventory/lots/scan/${encodeURIComponent(c.trim())}`)); });
+  useHandScanner((c) => { setCode(c); look(c); });
+  const usedUp = (l: Lot) => run(async () => { await api(`/inventory/lots/${l.id}/adjust`, { body: { left_m: 0, note: "used up" } }); setFound(null); load(); });
+  if (!lots) return null;
+  return (
+    <Card title="Batches (lots)">
+      <div className="row wrap">
+        <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Scan a label or type the lot number" aria-label="Lot code" style={{ maxWidth: 260 }}
+          onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) look(code); }} />
+        <Button variant="ghost" disabled={busy || !code.trim()} onClick={() => look(code)}>Find</Button>
+      </div>
+      {found && <p className={`banner ${found.expired ? "warn" : "info"} small`}>{found.name} · lot {found.lot_no} · made {lotDay(found.made_on)}
+        {found.expires_on ? ` · ${found.expired ? "EXPIRED" : "use by"} ${lotDay(found.expires_on)}` : ""}{found.left_m === 0 ? " · used up" : ""}</p>}
+      <ErrorText error={error} />
+      {lots.length === 0 ? <p className="muted small">Each batch saved above gets a lot number and a label with its barcode and use-by date.</p> : (
+        <table className="table stack-sm">
+          <thead><tr><th>Lot</th><th>Item</th><th>Made</th><th>Use by</th><th /></tr></thead>
+          <tbody>{lots.map((l) => (
+            <tr key={l.id}><td className="mono">{l.lot_no}</td><td>{l.name} <span className="muted small">· {fmtQty(l.made_m, l.unit)}</span></td><td>{lotDay(l.made_on)}</td>
+              <td className={l.expired ? "error" : l.days_left != null && l.days_left <= 1 ? "warn" : ""}>{l.expires_on ? `${lotDay(l.expires_on)}${l.expired ? " (expired)" : ""}` : "—"}</td>
+              <td className="row nowrap"><button className="link" onClick={() => printLabels([l], Number(copies) || 1)}>Label</button>
+                <button className="link" disabled={busy} onClick={() => usedUp(l)}>Used up</button></td></tr>))}</tbody>
+        </table>)}
+      {lots.length > 0 && <div className="row wrap"><Field label="Labels per batch"><Input inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value)} style={{ maxWidth: 90 }} /></Field></div>}
+    </Card>
   );
 }
 
