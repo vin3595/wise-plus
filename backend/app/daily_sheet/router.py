@@ -32,7 +32,24 @@ def _out(s: DailySheet, full: bool = False) -> dict:
     if full:
         o["data"] = d
         o["summary"] = summary(d, s.sheet_date)
+        o["routed"] = d.get("_routed")
     return o
+
+
+def _plan(db: Session, s: DailySheet) -> dict:
+    """Where each row goes when the sheet is saved: expense categories, and which staff member each name means."""
+    from .route import CATEGORY, category
+    from ..staff.models import StaffMember
+    from ..staff.service import match
+    d = s.data or {}
+    has_staff = db.scalar(select(StaffMember.id).where(StaffMember.active.is_(True)).limit(1)) is not None
+    who = lambda n: (lambda m: m.name if m else None)(match(db, str(n), s.outlet_id)) if has_staff else None  # noqa: E731
+    return {"has_staff": has_staff,
+            "categories": sorted(set(CATEGORY.values()) | {"Family payouts"}),
+            "expenses": [category(str(r.get("name") or ""), r.get("category")) for r in d.get("expenses") or []],
+            "payouts": [category(str(r.get("name") or ""), r.get("category")) for r in d.get("expense_payouts") or []],
+            "absent": [who(n) for n in d.get("absent") or []],
+            "advances": [who(r.get("name")) for r in d.get("advances") or []]}
 
 
 @router.get("/status", dependencies=[Depends(live_check)])
@@ -71,6 +88,37 @@ async def scan(outlet_id: uuid.UUID = Form(...), file: UploadFile = File(...), a
         return _out(s, True)
 
 
+@router.get("/export")
+def export_month(month: str, outlet_id: uuid.UUID | None = None, db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.reports_view))):
+    """The month's saved sheets as EMB's 7-tab Excel workbook (cash, expenses, Vijay Ras, absent, advance, dues, master)."""
+    import re as _re
+    from fastapi.responses import Response
+    from .export import build_daily_sheet_workbook
+    if not _re.match(r"^\d{4}-(0[1-9]|1[0-2])$", month or ""):
+        raise HTTPException(400, "Month should look like 2026-11")
+    y, m = (int(x) for x in month.split("-"))
+    d1, d2 = date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1)
+    q = select(DailySheet).where(DailySheet.status == "saved", DailySheet.sheet_date >= d1, DailySheet.sheet_date < d2)
+    if outlet_id:
+        q = q.where(DailySheet.outlet_id == outlet_id)
+    sheets = [{**(s.data or {}), "date": s.sheet_date.isoformat()} for s in db.scalars(q.order_by(DailySheet.sheet_date))]
+    if not sheets:
+        raise HTTPException(404, f"No saved sheets in {month}")
+    return Response(build_daily_sheet_workbook(sheets), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="daily-sheets-{month}.xlsx"'})
+
+
+@router.post("/{sheet_id}/plan")
+def plan(sheet_id: uuid.UUID, body: dict, db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.reports_view))) -> dict:
+    """The plan for the sheet as it is being edited (not saved)."""
+    s = db.get(DailySheet, sheet_id)
+    if s is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sheet not found")
+    probe = DailySheet(id=s.id, tenant_id=s.tenant_id, outlet_id=s.outlet_id, sheet_date=s.sheet_date, data=body.get("data") or s.data, status=s.status, source=s.source)
+    out = _plan(db, probe)
+    return out
+
+
 @router.get("/{sheet_id}")
 def get_sheet(sheet_id: uuid.UUID, db: Session = Depends(get_db), auth: Auth = Depends(require(Perm.reports_view))) -> dict:
     s = db.get(DailySheet, sheet_id)
@@ -99,13 +147,14 @@ def edit_sheet(sheet_id: uuid.UUID, body: SheetEdit, db: Session = Depends(get_d
     if s is None or s.status in ("discarded", "replaced"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Sheet not found")
     if body.data is not None:
-        s.data = body.data
+        keep = (s.data or {}).get("_routed")
+        s.data = {**body.data, **({"_routed": keep} if keep and "_routed" not in body.data else {})}
     if body.sheet_date is not None:
         s.sheet_date = body.sheet_date
     note = None
     if body.save or s.status == "saved":
         try:
-            note = save(db, s)
+            note = save(db, s, auth.user_id)
         except ScanError as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
     db.flush()
@@ -117,5 +166,8 @@ def discard(sheet_id: uuid.UUID, db: Session = Depends(get_db), auth: Auth = Dep
     s = db.get(DailySheet, sheet_id)
     if s is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Sheet not found")
+    if s.status == "saved":
+        from .route import unroute
+        unroute(db, s)                  # its expenses, attendance and advances go too
     s.status = "discarded"
     return {"ok": True}

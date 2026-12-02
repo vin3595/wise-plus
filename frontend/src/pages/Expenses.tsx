@@ -6,8 +6,9 @@ import { clearShared, sharedFiles } from "../shared";
 import { useSession } from "../session";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
 
-type From = "petty" | "counter" | "owner" | "upi";
-const FROM: Record<From, string> = { petty: "Petty cash", counter: "Counter cash", owner: "Owner's pocket", upi: "UPI / bank" };
+type From = "petty" | "counter" | "owner" | "upi" | "sheet";
+/** Where a new expense can be paid from ("Daily sheet cash" rows come only from saved daily sheets). */
+const FROM: Partial<Record<From, string>> = { petty: "Petty cash", counter: "Counter cash", owner: "Owner's pocket", upi: "UPI / bank" };
 interface Rate { unit: string | null; qty_m: number; amount_paise: number; paise_per_unit: number; stock_item_id: string | null }
 interface Setup {
   categories: string[]; stock_items: { id: string; name: string; unit: string; units: string[] }[]; vendors: Vendor[];

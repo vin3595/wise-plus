@@ -60,7 +60,7 @@ def save_or_drop(db: Session, phone10: str, keep: bool, sheet_id: uuid.UUID | No
         s.status = "discarded"
         return Reply("Sheet discarded.")
     try:
-        note = save(db, s)
+        note = save(db, s, None)   # sent from WhatsApp: no app user
     except ScanError as e:
         return Reply(str(e))
     return Reply(f"✅ Daily sheet for {s.sheet_date.strftime('%d %b %Y')} saved." + (f" {note}" if note else ""),

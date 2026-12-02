@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import InstallApp from "./components/InstallApp";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { BarChart3, ChefHat, ChevronDown, ClipboardList, LayoutDashboard, LogOut, Menu, NotebookPen, Archive, BellRing, Package, PanelLeftClose, PanelLeftOpen, Receipt,
-  ChevronLeft, Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
+  ChevronLeft, IdCard, Landmark, Rocket, Settings as SettingsIcon, SlidersHorizontal, Store, Truck, UserCog, Users as UsersIcon, UtensilsCrossed, Wallet, X, type LucideIcon } from "lucide-react";
 import { useSession } from "./session";
 import Setup from "./pages/Setup";
 import Login from "./pages/Login";
@@ -48,6 +48,8 @@ import Offers from "./pages/Offers";
 import Broadcast from "./pages/Broadcast";
 import PurchaseBills from "./pages/PurchaseBills";
 import Expenses from "./pages/Expenses";
+import Staff from "./pages/Staff";
+import VijayRas from "./pages/VijayRas";
 import Barcodes from "./pages/Barcodes";
 import Floor from "./pages/Floor";
 import TableService from "./pages/TableService";
@@ -66,7 +68,7 @@ import { EmbMark, PoweredBy, SUPPORT_LABEL, supportWa } from "./components/Brand
 
 const ICONS: Record<string, LucideIcon> = {
   "Home": LayoutDashboard, "Orders": ClipboardList, "Kitchen display": ChefHat, "Bills": Receipt,
-  "Cash": Wallet, "Petty expenses": Receipt, "Supplier dues": Truck, "Banks": Landmark, "Daily sheets": NotebookPen, "Bill keeper": Archive, "Table requests": BellRing, "Reports": BarChart3, "Stock": Package, "Purchases": Package, "Customers": UsersIcon, "Getting started": Rocket,
+  "Cash": Wallet, "Petty expenses": Receipt, "Staff & salary": IdCard, "Supplier dues": Truck, "Banks": Landmark, "Daily sheets": NotebookPen, "Bill keeper": Archive, "Table requests": BellRing, "Reports": BarChart3, "Stock": Package, "Purchases": Package, "Customers": UsersIcon, "Getting started": Rocket,
   "Menu": UtensilsCrossed, "Outlets and screens": Store, "Staff": UserCog, "Settings": SettingsIcon,
 };
 
@@ -86,7 +88,8 @@ function Shell({ children }: { children: ReactNode }) {
     { label: "Bills", section: "Counter", pages: [["/bills", "Bills", pos && can("billing")]] },
     { label: "Cash", section: "Money", pages: [["/cash", "Cash", pos && can("cash.expected")], ["/day-close", "Day close", pos && can("day.close")]] },
     { label: "Petty expenses", section: "Money", pages: [["/expenses", "Petty expenses", can("billing")]] },
-    { label: "Daily sheets", section: "Money", pages: [["/sheets", "Daily sheets", has("sheets") && can("reports.view")]] },
+    { label: "Daily sheets", section: "Money", pages: [["/sheets", "Daily sheets", has("sheets") && can("reports.view")], ["/vijay-ras", "Vijay Ras", has("sheets") && can("reports.view")]] },
+    { label: "Staff & salary", section: "Money", pages: [["/staff", "Staff & salary", has("staff") && can("staff.manage")]] },
     { label: "Bill keeper", section: "Money", pages: [["/purchase-bills", "Purchase bills", (has("stock") || has("bills")) && can("inventory.manage")],
       ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
     { label: "Supplier dues", section: "Money", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")]] },
@@ -322,6 +325,8 @@ export default function App() {
         <Route path="/bill-keeper" element={<BillKeeper />} />
         <Route path="/purchase-bills" element={<PurchaseBills />} />
         <Route path="/expenses" element={<Expenses />} />
+        <Route path="/staff" element={<Staff />} />
+        <Route path="/vijay-ras" element={<VijayRas />} />
         <Route path="/share" element={<Share />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/offers" element={<Offers />} />

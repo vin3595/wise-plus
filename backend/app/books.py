@@ -164,7 +164,7 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
             what += f" ({x.qty_m / 1000:g} {x.unit})"
         v = Voucher("Payment", x.spent_on, f"PETTY-{str(x.id)[:8]}", f"Petty expense: {what}")
         v.add(x.category.strip(), -x.amount_paise)
-        v.add({"petty": PETTY, "owner": L(ledgers, "capital"), "upi": bank}.get(x.paid_from, PETTY), x.amount_paise)
+        v.add({"petty": PETTY, "owner": L(ledgers, "capital"), "upi": bank, "sheet": L(ledgers, "cash")}.get(x.paid_from, PETTY), x.amount_paise)
         out.append(v)
     tday = func.date(func.timezone("Asia/Kolkata", PettyTopup.created_at))
     for t in db.scalars(select(PettyTopup).where(PettyTopup.outlet_id.in_(outlets), PettyTopup.source != "counter", tday >= d1, tday <= d2)):

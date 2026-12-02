@@ -34,6 +34,7 @@ class Perm(str, Enum):
     cash_expected = "cash.expected"          # see what a drawer should hold, and every cashier's shift
     ads_manage = "ads.manage"                # pictures and videos on the customer screen
     banks = "banks.manage"                   # wise-plus: bank accounts, bank statements, accounts exports (owner unless given)
+    staff_manage = "staff.manage"            # wise-plus: staff, attendance, salary and advances (owner unless given)
 
 
 ALL = set(Perm)
@@ -77,6 +78,7 @@ CATALOG: dict[Perm, tuple[str, str, str, bool]] = {
     Perm.stock_count: ("Stock", "Enter closing stock counts", "Blind: they don't see expected stock.", False),
     Perm.inventory_manage: ("Stock", "Manage stock", "Purchases, recipes, prep, wastage, stock items, suppliers.", True),
     Perm.loyalty_manage: ("Customers", "Customers and loyalty rules", "Customer list with spend, adjusting points.", True),
+    Perm.staff_manage: ("Money", "Staff & payroll", "Staff list, attendance, salaries, advances and payslips.", True),
     Perm.ads_manage: ("Customers", "Ads on the customer screen", "Upload, schedule and remove the pictures and videos shown when the counter is idle.", False),
     Perm.menu_view: ("Menu", "See the menu", "", False),
     Perm.menu_override: ("Menu", "Change this outlet's prices and switch items off", "Outlet menu.", True),

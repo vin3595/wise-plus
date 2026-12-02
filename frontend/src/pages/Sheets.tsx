@@ -6,12 +6,14 @@ import { formatPaise } from "../money";
 import { useSession } from "../session";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
 
-type Named = { name: string; amount: number };
+type Named = { name: string; amount: number; category?: string };
 type Cash = { d500: number; d200: number; d100: number; d50: number; d20: number; d10: number; coins: number; total: number };
 interface SheetData { date: string | null; cash_in: Cash; cash_out: Cash; vijay_ras_bhandar: Named[]; expenses: Named[]; expense_payouts: Named[];
   vijay_ras: Named[]; absent: string[]; advances: Named[]; dues: Named[]; notes: string }
 interface Row { id: string; sheet_date: string | null; status: string; cash_in: number; cash_out: number; expenses: number; absent: number; has_photo: boolean }
-interface Full extends Row { data: SheetData; summary: string; note?: string | null }
+interface Full extends Row { data: SheetData; summary: string; note?: string | null; routed?: { expenses: number; expenses_paise: number; advances: number; present: number; absent: number; warnings: string[] } | null }
+interface Plan { has_staff: boolean; categories: string[]; expenses: string[]; payouts: string[]; absent: (string | null)[]; advances: (string | null)[] }
+type Sec = "vijay_ras_bhandar" | "expenses" | "expense_payouts" | "vijay_ras" | "advances" | "dues";
 interface Outlet { id: string; name: string }
 
 const DENOMS = [500, 200, 100, 50, 20, 10] as const;
@@ -31,6 +33,14 @@ export default function Sheets() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const [xMonth, setXMonth] = useState(new Date().toISOString().slice(0, 7));
+  const download = async () => {
+    setError(null);
+    const r = await fetch(`/api/daily-sheets/export?month=${xMonth}`, { headers: { Authorization: `Bearer ${tokenStore.get()}` } });
+    if (!r.ok) { setError((await r.json().catch(() => null))?.detail || "Couldn't make the file"); return; }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob()); a.download = `daily-sheets-${xMonth}.xlsx`; a.click();
+  };
   const load = useCallback(() => api<Row[]>("/daily-sheets").then(setRows).catch((e) => setError(e instanceof Error ? e.message : "Couldn't load the sheets")), []);
   useEffect(() => { load(); api<Outlet[]>("/tenant/outlets").then((o) => { setOutlets(o); setOutletId((c) => c || o[0]?.id || ""); }); }, [load]);
   const upload = async (f: File) => {
@@ -54,7 +64,11 @@ export default function Sheets() {
           <Field label="Outlet"><Select value={outletId} onChange={(e) => setOutletId(e.target.value)}>{outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select></Field>)}
         <ErrorText error={error} />
       </Card>
-      <Card title="Saved sheets">
+      <Card title="Saved sheets" actions={
+        <div className="row nowrap">
+          <Input type="month" value={xMonth} max={new Date().toISOString().slice(0, 7)} onChange={(e) => e.target.value && setXMonth(e.target.value)} aria-label="Month to download" style={{ maxWidth: 170 }} />
+          <Button variant="ghost" onClick={download}>Download for Excel</Button>
+        </div>}>
         {!rows ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">No sheets yet.</p> : (
           <table className="table ledger">
             <thead><tr><th>Date</th><th>Expenses</th><th className="num">Cash in</th><th className="num">Cash out</th></tr></thead>
@@ -79,7 +93,14 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
   const [date, setDate] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null);
   const { run, busy, error } = useAction();
+  // where each row will go on save: refreshed a moment after an edit
+  useEffect(() => {
+    if (!d) return;
+    const t = setTimeout(() => { api<Plan>(`/daily-sheets/${id}/plan`, { body: { data: d } }).then(setPlan).catch(() => {}); }, 350);
+    return () => clearTimeout(t);
+  }, [d, id]);
   useEffect(() => {
     api<Full>(`/daily-sheets/${id}`).then((r) => { setS(r); setD(r.data); setDate(r.sheet_date || ""); });
     // The photo needs the sign-in token, so it's fetched rather than linked.
@@ -88,9 +109,9 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
   }, [id]);
   if (!s || !d) return <p className="muted">Loading…</p>;
   const setCash = (k: "cash_in" | "cash_out", f: keyof Cash, v: string) => setD({ ...d, [k]: { ...d[k], [f]: Number(v) || 0 } });
-  const setRow = (k: "vijay_ras_bhandar" | "expenses" | "vijay_ras" | "advances" | "dues", i: number, patch: Partial<Named>) =>
-    setD({ ...d, [k]: d[k].map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-  const addRow = (k: "vijay_ras_bhandar" | "expenses" | "vijay_ras" | "advances" | "dues") => setD({ ...d, [k]: [...d[k], { name: "", amount: 0 }] });
+  const setRow = (k: Sec, i: number, patch: Partial<Named>) =>
+    setD({ ...d, [k]: (d[k] || []).map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const addRow = (k: Sec) => setD({ ...d, [k]: [...(d[k] || []), { name: "", amount: 0 }] });
   const save = (final: boolean) => run(async () => {
     const r = await api<Full>(`/daily-sheets/${id}`, { method: "PUT", body: { data: { ...d, date: date || null }, sheet_date: date || null, save: final } });
     setS(r); setMsg(final || r.status === "saved" ? `Saved.${r.note ? " " + r.note : ""}` : "Changes kept. Tap Save when it's right.");
@@ -110,9 +131,11 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
         {c.total > 0 && Math.abs(c.total - sum) > 1 && <p className="small warn-text">⚠️ The sheet says {rupees(c.total)}, but the notes and coins add up to {rupees(sum)}.</p>}
       </div>);
   };
-  const named = (label: string, k: "vijay_ras_bhandar" | "expenses" | "vijay_ras" | "advances" | "dues", hideZero = true) => {
-    const list = d[k].map((r, i) => ({ r, i })).filter(({ r }) => !hideZero || r.amount || !r.name);
-    const total = d[k].reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const named = (label: string, k: Sec, hideZero = true) => {
+    const all = d[k] || [];
+    const list = all.map((r, i) => ({ r, i })).filter(({ r }) => !hideZero || r.amount || !r.name);
+    const total = all.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    const cats = k === "expenses" ? plan?.expenses : k === "expense_payouts" ? plan?.payouts : undefined;
     return (
       <div className="sheet-sec">
         <h3>{label} <span className="muted small">{k === "vijay_ras_bhandar" || k === "vijay_ras" ? `${total} qty` : rupees(total)}</span></h3>
@@ -120,6 +143,12 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
           <div key={i} className="sheet-row">
             <Input value={r.name} onChange={(e) => setRow(k, i, { name: e.target.value })} aria-label="Name" />
             <Input inputMode="decimal" className="num" value={String(r.amount)} onChange={(e) => setRow(k, i, { amount: Number(e.target.value) || 0 })} aria-label={`Amount for ${r.name}`} />
+            {cats && plan && Number(r.amount) > 0 && (
+              <Select className="sheet-cat" value={cats[i] || ""} onChange={(e) => setRow(k, i, { category: e.target.value })} aria-label={`Category for ${r.name}`}>
+                {[...new Set([cats[i], ...plan.categories].filter(Boolean))].map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>)}
+            {k === "advances" && plan && r.name && (
+              <span className={`sheet-who ${plan.advances[i] ? "ok" : "warn"}`}>{plan.advances[i] ? `→ ${plan.advances[i]}` : plan.has_staff ? "⚠ no staff with this name" : "⚠ add staff first"}</span>)}
           </div>))}
         <button className="link small" onClick={() => addRow(k)}>+ Add a line</button>
       </div>);
@@ -134,12 +163,29 @@ function Sheet({ id, onBack }: { id: string; onBack: () => void }) {
           <Field label="Date on the sheet"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <div className="sheet-cash-pair">{cashBox("Cash in", "cash_in")}{cashBox("Cash out", "cash_out")}</div>
           {named("Expenses", "expenses")}
+          {(d.expense_payouts || []).some((r) => r.amount) && named("Family payouts", "expense_payouts")}
           {named("Vijay Ras in", "vijay_ras_bhandar")}
           {named("Vijay Ras out", "vijay_ras")}
           {named("Advances", "advances", false)}
           {named("Dues", "dues", false)}
           <Field label="Absent (comma between names)"><Input value={d.absent.join(", ")} onChange={(e) => setD({ ...d, absent: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></Field>
+          {plan && d.absent.length > 0 && (
+            <p className="small">{d.absent.map((n, i) => <span key={i} className={`sheet-who ${plan.absent[i] ? "ok" : "warn"}`}>{n}{plan.absent[i] ? ` → ${plan.absent[i]}` : " ⚠"}</span>)}</p>)}
           <Field label="Notes"><Input value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></Field>
+          {plan && (() => {
+            const exp = [...(d.expenses || []), ...(d.expense_payouts || [])].filter((r) => Number(r.amount) > 0);
+            const adv = (d.advances || []).filter((r, i) => Number(r.amount) > 0 && plan.advances[i]);
+            return (
+              <div className="banner info small sheet-plan">
+                <strong>When you save:</strong>
+                <span>• {exp.length} expense{exp.length === 1 ? "" : "s"} ({rupees(exp.reduce((a, r) => a + Number(r.amount), 0))}) go to Petty expenses, under the categories above</span>
+                {plan.has_staff ? <span>• Attendance: everyone at this outlet present, except {d.absent.length ? d.absent.join(", ") : "nobody"}</span>
+                  : <span>• Attendance isn't recorded until you add staff (Money › Staff &amp; salary)</span>}
+                {adv.length > 0 && <span>• {adv.length} advance{adv.length === 1 ? "" : "s"} recorded for {adv.map((r) => r.name).join(", ")}</span>}
+                {((d.vijay_ras_bhandar || []).some((r) => r.amount) || (d.vijay_ras || []).some((r) => r.amount)) && <span>• Vijay Ras in/out shows on the Vijay Ras page for the month</span>}
+                <span className="muted">Saving again later replaces all of this, so nothing is counted twice.</span>
+              </div>);
+          })()}
           <ErrorText error={error} />
           {msg && <p className="ok">{msg}</p>}
           <div className="row">

@@ -4,6 +4,7 @@
     stock   Inventory: stock, recipes, counts, transfers, spot checks, menu profit
     bills   Bill scan and supplier dues: photo or WhatsApp a bill, it lands in Purchases
     sheets  Daily cash sheet: photo of the sheet, read and saved
+    staff   Staff & payroll: attendance, advances, salary, payslips
 
 Tenant.modules = None means everything (businesses from before modules existed).
 The WhatsApp assistant, menu, reports and settings are always there.
@@ -22,9 +23,10 @@ MODULES = {
     "stock": "Inventory",
     "bills": "Bill scan & supplier dues",
     "sheets": "Daily cash sheet",
+    "staff": "Staff & payroll",
 }
 ALL = list(MODULES)
-PRIVATE = {"sheets"}       # only for your own businesses (WISE_HOUSE_TENANTS); never offered to others
+PRIVATE = {"sheets", "staff"}      # only for your own businesses (WISE_HOUSE_TENANTS); never offered to others
 _cache: dict[str, tuple[float, list[str]]] = {}
 
 

@@ -1228,3 +1228,21 @@ html.caps .shell :is(input, textarea), html.caps .modal :is(input, textarea), ht
   .range-custom { display: flex; width: 100%; margin: 0.4rem 0 0; }
   .range-custom > input, .range-custom > .input { flex: 1 1 0; min-width: 0; }
 }
+
+/* Staff › attendance calendar: tap a day to mark leave */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin: 0.6rem 0; max-width: 420px; }
+.cal-day { aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font: inherit; font-weight: 600; cursor: pointer; }
+.cal-day.present { background: rgba(34, 139, 84, 0.14); border-color: rgba(34, 139, 84, 0.35); }
+.cal-day.leave { background: rgba(196, 42, 28, 0.14); border-color: rgba(196, 42, 28, 0.4); color: var(--berry); }
+.cal-day:disabled { opacity: 0.45; cursor: default; }
+.cal-key { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--line); margin-left: 0.5rem; }
+.cal-key.present { background: rgba(34, 139, 84, 0.3); } .cal-key.leave { background: rgba(196, 42, 28, 0.3); }
+table.kv td:last-child { text-align: right; }
+
+/* Daily sheet review: category per expense, who a name means, and what saving does */
+.sheet-row { flex-wrap: wrap; }
+.sheet-cat { flex: 1 1 100%; max-width: 100%; font-size: 0.85rem; }
+.sheet-who { display: inline-block; font-size: 0.8rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 6px; margin: 0.15rem 0.35rem 0 0; }
+.sheet-who.ok { background: rgba(34, 139, 84, 0.12); color: #1f7a4c; }
+.sheet-who.warn { background: rgba(184, 115, 10, 0.14); color: var(--amber); }
+.sheet-plan { display: grid; gap: 0.2rem; }

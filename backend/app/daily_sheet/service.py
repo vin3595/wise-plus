@@ -110,14 +110,37 @@ def keep_photo(tenant_id: str, sheet_id: uuid.UUID, data: bytes, content_type: s
     return path
 
 
-def save(db: Session, sheet: DailySheet) -> str | None:
-    """Mark saved; an earlier saved sheet for the same outlet and date becomes 'replaced'. Returns a note."""
+def save(db: Session, sheet: DailySheet, user_id=None) -> str | None:
+    """Mark saved and send its rows to expenses, staff attendance and advances (route.py). An earlier saved sheet for
+    the same outlet and date becomes 'replaced' and what it made is taken back first. Returns a note for the person."""
+    from .route import route, unroute
+    user_id = uuid.UUID(str(user_id)) if user_id else None
     if sheet.sheet_date is None:
         raise ScanError("The sheet has no date. Open it in the app (Money › Daily sheets) and set the date first.")
     note = None
     for old in db.scalars(select(DailySheet).where(DailySheet.outlet_id == sheet.outlet_id, DailySheet.sheet_date == sheet.sheet_date,
                                                    DailySheet.status == "saved", DailySheet.id != sheet.id)):
+        unroute(db, old)
         old.status = "replaced"
         note = f"It replaces the sheet already saved for {sheet.sheet_date.strftime('%d %b')}."
+    # a sheet re-saved under a new date: take back what its old date made
+    prev = (sheet.data or {}).get("_routed", {}).get("date")
+    if sheet.status == "saved" and prev and prev != sheet.sheet_date.isoformat():
+        from datetime import date as _d
+        keep = sheet.sheet_date
+        sheet.sheet_date = _d.fromisoformat(prev)
+        unroute(db, sheet)
+        sheet.sheet_date = keep
     sheet.status = "saved"
-    return note
+    done = route(db, sheet, user_id)
+    sheet.data = {**(sheet.data or {}), "_routed": {**done, "date": sheet.sheet_date.isoformat()}}
+    bits = []
+    if done["expenses"]:
+        bits.append(f"{done['expenses']} expense{'s' if done['expenses'] != 1 else ''} (₹{done['expenses_paise'] / 100:,.0f}) added")
+    if done["present"] or done["absent"]:
+        bits.append(f"attendance marked ({done['absent']} absent)")
+    if done["advances"]:
+        bits.append(f"{done['advances']} advance{'s' if done['advances'] != 1 else ''} recorded")
+    tail = ("Saved: " + ", ".join(bits) + ".") if bits else ""
+    warn = " ".join(done["warnings"])
+    return " ".join(x for x in (note, tail, warn) if x) or None

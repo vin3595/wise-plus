@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..models import Base, pk, tenant_fk
 
 PAID_FROM = ("petty", "counter", "owner", "upi")
-PAID_LABEL = {"petty": "Petty cash", "counter": "Counter cash", "owner": "Owner's pocket", "upi": "UPI / bank"}
+PAID_LABEL = {"petty": "Petty cash", "counter": "Counter cash", "owner": "Owner's pocket", "upi": "UPI / bank", "sheet": "Daily sheet cash"}
 
 
 class PettyExpense(Base):

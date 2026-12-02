@@ -1471,3 +1471,115 @@ def test_edit_saved_purchase(client):
     again = client.put(f"/api/inventory/purchases/{p['id']}", headers=h(tok), json={"outlet_id": oid, "invoice_date": "2026-11-21",
                        "lines": [{"stock_item_id": milk["id"], "qty_m": 1000, "unit": "l", "amount_paise": 100, "gst_bp": 0}]})
     assert again.status_code == 409
+
+
+def test_staff_flow(client, monkeypatch):
+    from app.config import get_settings
+    from app import modules as _mods
+    t = signup(client, "stafftest", "9829000092")
+    tok = t["token"]
+    # Staff & payroll is only for house businesses
+    assert client.get("/api/staff", headers=h(tok)).status_code == 403
+    monkeypatch.setattr(get_settings(), "house_tenants", t["tenant"]["login_id"])
+    _mods._cache.clear()
+    r = client.post("/api/staff", headers=h(tok), json={"name": "Ramesh Kumar", "alias": "Ramesh", "monthly_salary_paise": 1_200_000,
+                    "paid_leaves": 2, "bonus_paise": 100_000, "opening_paise": 50_000})
+    assert r.status_code == 201, r.text
+    sid = r.json()["id"]
+    # typed attendance: 28 of 31 days
+    r = client.put(f"/api/staff/{sid}/months/2026-07", headers=h(tok), json={"days_worked": 28})
+    assert r.status_code == 200 and r.json()["salary_paise"] == 1_200_000
+    assert client.put(f"/api/staff/{sid}/months/2026-07", headers=h(tok), json={"days_worked": 32}).status_code == 422
+    for kind, amt, day in (("advance", 200_000, "2026-07-10"), ("salary", 900_000, "2026-08-01")):
+        body = {"kind": kind, "amount_paise": amt, "paid_on": day, "month": "2026-07"}
+        assert client.post(f"/api/staff/{sid}/txns", headers=h(tok), json=body).status_code == 201
+    d = client.get(f"/api/staff/{sid}", headers=h(tok), params={"month": "2026-07"}).json()
+    s = d["summary"]
+    assert (s["salary_due_paise"], s["advances_paise"], s["paid_paise"], s["balance_paise"]) == (1_200_000, 200_000, 900_000, 100_000)
+    assert d["all_time"]["balance_paise"] == 150_000          # + opening ₹500 we owed
+    assert len(d["txns"]) == 2
+    # leave dates instead of a number
+    r = client.put(f"/api/staff/{sid}/months/2026-08", headers=h(tok), json={"leave_dates": ["2026-08-05"]})
+    assert r.json()["days_worked"] == 30 and r.json()["leave_dates"] == ["2026-08-05"]
+    assert client.put(f"/api/staff/{sid}/months/2026-08", headers=h(tok), json={"leave_dates": ["2026-09-01"]}).status_code == 400
+    # perfect September → bonus ledger
+    client.put(f"/api/staff/{sid}/months/2026-09", headers=h(tok), json={"days_worked": 30})
+    led = client.get("/api/staff/bonus", headers=h(tok), params={"year": 2026}).json()
+    assert led["total_paise"] == 100_000 and led["staff"][0]["months"] == ["2026-09"]
+    lst = client.get("/api/staff", headers=h(tok), params={"month": "2026-07"}).json()
+    assert lst["totals"]["balance_paise"] == 100_000 and lst["staff"][0]["name"] == "Ramesh Kumar"
+    # delete a payment
+    tid = d["txns"][0]["id"]
+    assert client.delete(f"/api/staff/txns/{tid}", headers=h(tok)).status_code == 200
+
+
+def test_daily_sheet_routes_to_expenses_staff_and_vijay_ras(client, monkeypatch):
+    import datetime as _dt
+    from app.config import get_settings
+    from app import modules as _mods
+    from app.daily_sheet.models import DailySheet
+    from app.db import system_session
+    t = signup(client, "sheetroute", "9829000093")
+    tok = t["token"]
+    login = t["tenant"]["login_id"]
+    monkeypatch.setattr(get_settings(), "house_tenants", login)
+    _mods._cache.clear()
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "SR"}).json()["id"]
+    ram = client.post("/api/staff", headers=h(tok), json={"name": "Ramesh", "alias": "Ramu", "monthly_salary_paise": 900_000}).json()
+    sur = client.post("/api/staff", headers=h(tok), json={"name": "Suresh", "monthly_salary_paise": 900_000}).json()
+    data = {"date": "2026-11-20", "cash_in": {"total": 5000}, "cash_out": {"total": 3000},
+            "expenses": [{"name": "MILK", "amount": 2048}, {"name": "PETROL", "amount": 200}, {"name": "MUMMY", "amount": 500}, {"name": "TEA", "amount": 0}],
+            "expense_payouts": [{"name": "MUMMY", "amount": 500}],
+            "absent": ["Ramu", "Mohan"], "advances": [{"name": "Suresh", "amount": 300}, {"name": "Nobody", "amount": 50}],
+            "vijay_ras_bhandar": [{"name": "STRAWBERRY", "amount": 2}, {"name": "MANGO", "amount": 1}], "vijay_ras": [{"name": "OREO", "amount": 3}],
+            "dues": [], "notes": ""}
+    tid = t["tenant"]["id"]
+    sid = None
+    import uuid as _u
+    with system_session() as db:
+        sid = _u.uuid4()
+        db.add(DailySheet(id=sid, tenant_id=_u.UUID(tid), outlet_id=_u.UUID(oid), sheet_date=_dt.date(2026, 11, 20), data=data, status="pending", source="app"))
+        db.commit()
+    r = client.put(f"/api/daily-sheets/{sid}", headers=h(tok), json={"save": True})
+    assert r.status_code == 200, r.text
+    note = r.json()["note"]
+    assert "3 expenses" in note and "Mohan" in note and "Nobody" in note, note
+    exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()
+    got = sorted((e["what"], e["amount_paise"], e["category"]) for e in exp["expenses"])
+    assert got == [("Milk", 204800, "Inventory"), ("Mummy", 50000, "Family payouts"), ("Petrol", 20000, "Transport")], got
+    rm = client.get(f"/api/staff/{ram['id']}", headers=h(tok), params={"month": "2026-11"}).json()["summary"]
+    su = client.get(f"/api/staff/{sur['id']}", headers=h(tok), params={"month": "2026-11"}).json()
+    assert rm["leave_dates"] == ["2026-11-20"] and rm["days_worked"] == 0
+    assert su["summary"]["present_dates"] == ["2026-11-20"] and su["summary"]["advances_paise"] == 30000
+    assert client.delete(f"/api/staff/txns/{su['txns'][0]['id']}", headers=h(tok)).status_code == 409   # change it on the sheet
+    # Vijay Ras month from the sheet, priced, settled
+    vr = client.get("/api/vijay-ras", headers=h(tok), params={"month": "2026-11"}).json()
+    assert [(x["name"], x["qty"]) for x in vr["in"]] == [("MANGO", 1), ("STRAWBERRY", 2)] and vr["in_unpriced"] == ["MANGO", "STRAWBERRY"]
+    assert client.post("/api/vijay-ras/settle", headers=h(tok), json={"month": "2026-11"}).status_code == 400
+    client.put("/api/vijay-ras/prices", headers=h(tok), json={"side": "in", "prices": {"STRAWBERRY": 12000, "MANGO": 15000}})
+    client.put("/api/vijay-ras/prices", headers=h(tok), json={"side": "out", "prices": {"OREO": 4500}})
+    vr = client.post("/api/vijay-ras/settle", headers=h(tok), json={"month": "2026-11", "note": "cash"}).json()
+    assert (vr["in_paise"], vr["out_paise"], vr["net_paise"]) == (39000, 13500, 25500) and vr["settled"]["changed"] is False
+    # re-save with a corrected milk amount: no duplicates, attendance unchanged
+    data2 = {**data, "expenses": [{"name": "MILK", "amount": 1990}], "expense_payouts": [], "advances": [{"name": "Suresh", "amount": 400}]}
+    r = client.put(f"/api/daily-sheets/{sid}", headers=h(tok), json={"data": data2})
+    assert r.status_code == 200, r.text
+    exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()
+    assert [(e["what"], e["amount_paise"]) for e in exp["expenses"]] == [("Milk", 199000)]
+    su = client.get(f"/api/staff/{sur['id']}", headers=h(tok), params={"month": "2026-11"}).json()["summary"]
+    assert su["advances_paise"] == 40000 and su["present_dates"] == ["2026-11-20"]
+    # monthly Excel workbook (EMB's 7 tabs)
+    x = client.get("/api/daily-sheets/export", headers=h(tok), params={"month": "2026-11"})
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    import io as _io
+    from openpyxl import load_workbook
+    wb = load_workbook(_io.BytesIO(x.content))
+    assert wb.sheetnames == ["Cash In-Out", "Expenses", "Vijay Ras In-Out", "Absent", "Advance", "Dues", "Master"]
+    assert client.get("/api/daily-sheets/export", headers=h(tok), params={"month": "2026-10"}).status_code == 404
+    # discard: everything it made goes
+    assert client.post(f"/api/daily-sheets/{sid}/discard", headers=h(tok)).status_code == 200
+    exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": oid, "date_from": "2026-11-01", "date_to": "2026-11-30"}).json()
+    assert exp["expenses"] == []
+    su = client.get(f"/api/staff/{sur['id']}", headers=h(tok), params={"month": "2026-11"}).json()["summary"]
+    assert su["advances_paise"] == 0 and su["present_dates"] == []
