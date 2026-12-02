@@ -392,6 +392,13 @@ def create_purchase(body: PurchaseIn, auth: Auth = Depends(require(Perm.inventor
             it.last_cost_k = cost_k
     db.flush()
     audit.record(db, auth.tenant_id, auth.user_id, "create", "purchase", p.id, after={"total_paise": p.total_paise, "lines": len(lines)})
+    try:                                    # wise-plus: an owner alert when an item was bought dearer than last time
+        from ..stockplus.prices import check_purchase
+        with db.begin_nested():
+            check_purchase(db, p)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger("wise.prices").exception("price check")
     return _purchase_out(db, p)
 
 

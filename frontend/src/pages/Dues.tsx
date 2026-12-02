@@ -4,6 +4,7 @@ import { api } from "../api";
 import { formatPaise, inputToPaise } from "../money";
 import { useSession } from "../session";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
+import { SupplierInsights } from "./Prices";
 import MergeInto from "../components/MergeInto";
 import { StatementUpload, StatementView, type StatementResult } from "../components/StatementCheck";
 
@@ -81,6 +82,7 @@ function Statement({ bal, canPay, onBack, onChange, others }: { bal: Bal; canPay
     if (await run(() => api(`/ledger/entries/${e.id}/cancel`, { method: "POST" }))) { load(); onChange(); }
   };
   return (
+    <>
     <Card title={bal.name} actions={<button className="link" onClick={onBack}>All suppliers</button>}>
       <p className="due-big">{formatPaise(st?.balance_paise ?? bal.balance_paise)} <span className="muted">due</span></p>
       {canPay && (
@@ -109,6 +111,8 @@ function Statement({ bal, canPay, onBack, onChange, others }: { bal: Bal; canPay
           </tbody>
         </table>)}
     </Card>
+    {canPay && bal.supplier_id && <SupplierInsights supplierId={bal.supplier_id} />}
+    </>
   );
 }
 

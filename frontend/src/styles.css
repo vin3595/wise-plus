@@ -1254,9 +1254,9 @@ table.kv td:last-child { text-align: right; }
 .aging-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--line); margin: 0.4rem 0; }
 .ag-current { background: #22c55e; } .ag-1-30 { background: #facc15; } .ag-31-60 { background: #fb923c; } .ag-61-90 { background: #ef4444; } .ag-90p { background: #7f1d1d; }
 i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; vertical-align: -1px; margin-right: 0.2rem; }
-.trend { display: flex; gap: 0.6rem; align-items: flex-end; height: 160px; padding-top: 0.5rem; }
-.trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
-.trend-bars { height: 124px; display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; }
+.inv-trend { display: flex; gap: 0.6rem; align-items: flex-end; height: 160px; padding-top: 0.5rem; }
+.inv-trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+.inv-trend-bars { height: 124px; display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; }
 .tb { display: block; width: 40%; max-width: 22px; border-radius: 4px 4px 0 0; min-height: 2px; } .tb.inv, .tb-inv { background: var(--brand); } .tb.got, .tb-got { background: #22c55e; }
 .inv-lines { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem; }
 .inv-line { display: grid; grid-template-columns: minmax(160px, 3fr) 0.9fr 0.7fr 0.7fr 1fr 0.7fr 1.1fr 1fr auto; gap: 0.35rem; align-items: center; }
@@ -1266,3 +1266,5 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
   .inv-line .inv-desc { grid-column: 1 / -1; } .inv-amt { grid-column: span 2; }
 }
 .scan-choice { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.price-line { width: 100%; height: 140px; display: block; margin: 0.5rem 0; }
+.price-line polyline { stroke: var(--brand); } .price-line circle { fill: var(--brand); }

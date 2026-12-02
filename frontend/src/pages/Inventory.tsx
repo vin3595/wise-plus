@@ -8,6 +8,7 @@ import ReturnGoods from "../components/ReturnGoods";
 import { ScanBill, type ScanDraft } from "../components/ScanBill";
 import { useSession } from "../session";
 import { ProfitTab, SpotTab, TransfersTab, TrendsTab } from "./StockExtras";
+import { PricesTab } from "./Prices";
 import type { Outlet, OutletMenu } from "../types";
 import { Button, Card, ErrorText, Field, Input, Select, useAction } from "../ui";
 
@@ -43,7 +44,7 @@ const qtyInput = (m: number) => String(Number((m / 1000).toFixed(3)));
 const TABS = [
   ["stock", "Stock"], ["count", "Closing count"], ["purchases", "Purchases"], ["recipes", "Recipes"],
   ["prep", "Prep & wastage"], ["transfers", "Transfers"], ["spot", "Spot check"], ["reorder", "To order"], ["costing", "Costing"],
-  ["profit", "Menu profit"], ["trends", "Trends"], ["items", "Stock items"],
+  ["profit", "Menu profit"], ["trends", "Trends"], ["prices", "Prices"], ["items", "Stock items"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -68,8 +69,8 @@ export default function Inventory() {
     if (manage) api<Supplier[]>("/inventory/suppliers").then(setSuppliers);
   }, [bump, manage]);
 
-  const tabs = TABS.filter(([k]) => manage || k === "count" || k === "spot").filter(([k]) => costs || !["costing", "profit", "trends"].includes(k))
-    .filter(([k]) => has("stock") || k === "purchases" || k === "items");   // bill scan only: purchases and the items they're for
+  const tabs = TABS.filter(([k]) => manage || k === "count" || k === "spot").filter(([k]) => costs || !["costing", "profit", "trends", "prices"].includes(k))
+    .filter(([k]) => has("stock") || k === "purchases" || k === "items" || k === "prices");   // bill scan only: purchases and the items they're for
   return (
     <div className="stack inv">
       <div className="row">
@@ -96,6 +97,7 @@ export default function Inventory() {
       {outletId && tab === "spot" && <SpotTab outletId={outletId} items={items} costs={costs} manage={manage} onSaved={reload} />}
       {outletId && tab === "profit" && <ProfitTab outletId={outletId} />}
       {outletId && tab === "trends" && <TrendsTab outletId={outletId} />}
+      {tab === "prices" && <PricesTab items={items} onChange={reload} />}
       {tab === "items" && <ItemsTab items={items} suppliers={suppliers} onChange={reload} />}
     </div>
   );

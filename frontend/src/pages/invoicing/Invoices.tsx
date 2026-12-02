@@ -104,10 +104,10 @@ function Overview({ go }: { go: (v: View) => void }) {
           </table>)}
       </Card>
       <Card title="Last 6 months">
-        <div className="trend" role="img" aria-label="Invoiced and received by month">
+        <div className="inv-trend" role="img" aria-label="Invoiced and received by month">
           {o.trend.map((t) => (
-            <div key={t.month} className="trend-col">
-              <div className="trend-bars">
+            <div key={t.month} className="inv-trend-col">
+              <div className="inv-trend-bars">
                 <span className="tb inv" style={{ height: `${Math.round((t.invoiced_paise / max) * 120)}px` }} title={`Invoiced ${formatPaise(t.invoiced_paise)}`} />
                 <span className="tb got" style={{ height: `${Math.round((t.collected_paise / max) * 120)}px` }} title={`Received ${formatPaise(t.collected_paise)}`} />
               </div>

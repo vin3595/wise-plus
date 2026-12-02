@@ -1682,3 +1682,45 @@ def test_b2b_invoicing_flow(client, monkeypatch):
     # Tally: the invoice and the receipts
     x = client.get("/api/accounts/tally", headers=h(tok), params={"kind": "invoices", "date_from": "2026-11-01", "date_to": "2026-11-30"})
     assert x.status_code == 200 and b"INV/26-27/0001" in x.content and b"Credit Note" in x.content and b"Receipt" in x.content
+
+
+def test_purchase_prices_alerts_history_insights_and_merge_suggestions(client):
+    t = signup(client, "pricewatch", "9829000195")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Main", "code": "PW"}).json()["id"]
+    milk = client.post("/api/inventory/items", headers=h(tok), json={"name": "Milk", "unit": "ml", "purchase_units": [{"name": "crate", "factor": 12000}]}).json()
+    dup = client.post("/api/inventory/items", headers=h(tok), json={"name": "MILK.", "unit": "ml"}).json()
+    sugar = client.post("/api/inventory/items", headers=h(tok), json={"name": "Sugar", "unit": "g"}).json()
+    s1 = client.post("/api/inventory/suppliers", headers=h(tok), json={"name": "Saras Dairy"}).json()
+    client.post("/api/inventory/suppliers", headers=h(tok), json={"name": "SARAS DAIRY PVT LTD"})
+    import datetime as _dt
+    d0 = (_dt.date.today() - _dt.timedelta(days=20)).isoformat()
+    d1 = (_dt.date.today() - _dt.timedelta(days=5)).isoformat()
+    def buy(day, crate_paise, inv):
+        r = client.post("/api/inventory/purchases", headers=h(tok), json={"outlet_id": oid, "supplier_id": s1["id"], "invoice_no": inv, "invoice_date": day,
+              "lines": [{"stock_item_id": milk["id"], "qty_m": 2000, "unit": "crate", "amount_paise": crate_paise * 2, "gst_bp": 0},
+                        {"stock_item_id": sugar["id"], "qty_m": 5000, "unit": "kg" if False else "g", "amount_paise": 25000, "gst_bp": 500}]})
+        assert r.status_code == 201, r.text
+        return r.json()
+    buy(d0, 60000, "A1")               # ₹600 a crate of 12 l = ₹50 / l
+    p2 = buy(d1, 69000, "A2")           # ₹690 a crate = ₹57.50 / l: 15% dearer
+    a = client.get("/api/inventory/prices/alerts", headers=h(tok)).json()
+    assert [x["name"] for x in a["increases"]] == ["Milk"] and a["increases"][0]["change_bp"] == 1500
+    owner = client.get("/api/alerts", headers=h(tok)).json()["alerts"]
+    assert any(x["kind"] == "price" and "Milk bought 15% dearer" in x["text"] for x in owner), owner
+    assert a["increases"][0]["price_paise"] == 5750 and a["increases"][0]["before_paise"] == 5000 and a["increases"][0]["per"] == "l"
+    # a higher limit hides it; dismissing moves it to dismissed
+    client.put("/api/inventory/prices/settings", headers=h(tok), json={"enabled": True, "inc_bp": 2000, "dec_bp": 1000})
+    assert client.get("/api/inventory/prices/alerts", headers=h(tok)).json()["increases"] == []
+    client.put("/api/inventory/prices/settings", headers=h(tok), json={"enabled": True, "inc_bp": 1000, "dec_bp": 1000})
+    client.post("/api/inventory/prices/alerts/dismiss", headers=h(tok), json={"alerts": [[p2["id"], milk["id"]]]})
+    a = client.get("/api/inventory/prices/alerts", headers=h(tok)).json()
+    assert a["increases"] == [] and len(a["dismissed"]) == 1
+    hist = client.get(f"/api/inventory/items/{milk['id']}/prices", headers=h(tok)).json()
+    assert [x["price_paise"] for x in hist["purchases"]] == [5000, 5750] and hist["lowest_paise"] == 5000 and hist["by_supplier"][0]["times"] == 2
+    ins = client.get(f"/api/inventory/suppliers/{s1['id']}/insights", headers=h(tok)).json()
+    assert ins["bills"] == 2 and ins["top_items"][0]["name"] == "Milk" and len(ins["months"]) in (12, 13)
+    ms = client.get("/api/inventory/merge-suggestions", headers=h(tok)).json()
+    assert ms["items"][0]["keep"]["id"] == milk["id"] and ms["items"][0]["drop"]["id"] == dup["id"]
+    assert ms["suppliers"][0]["keep"]["id"] == s1["id"]
