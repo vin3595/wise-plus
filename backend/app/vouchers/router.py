@@ -92,8 +92,9 @@ def register(db: Session, auth: Auth, d1: date, d2: date, outlet_id: uuid.UUID |
     outlets, whole = _firm_outlets(db, auth, outlet_id, gstin)
     led = get_accounts(auth, db)["ledgers"]
     vs = []
-    for kind in ("cash", "suppliers", "bank"):
-        vs += vouchers_for(db, kind, outlets, whole, d1, d2, led)[0]
+    for kind in ("cash", "suppliers", "bank", "invoices"):
+        vs += [v for v in vouchers_for(db, kind, outlets, whole, d1, d2, led)[0] if v.kind in ("Payment", "Receipt", "Contra", "Debit Note", "Journal")
+               and not (kind == "invoices" and v.kind == "Debit Note")]
     vs.sort(key=lambda v: (v.day, v.number))
     rows = []
     for v in vs:

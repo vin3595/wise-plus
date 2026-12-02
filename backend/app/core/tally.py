@@ -22,6 +22,7 @@ DEFAULT_LEDGERS = {
     "bank_charges": "Bank Charges", "tax_paid": "GST / Taxes Paid", "loan": "Loan Account", "suspense": "Suspense",
     "aggregator": "Zomato / Swiggy", "interest": "Bank Interest", "purchase_return": "Purchase Returns", "refund_in": "Refunds Received",
     "aggregator_charges": "Aggregator Commission", "staff_advance": "Staff Advances",
+    "other_charges": "Freight & Other Charges", "tds_receivable": "TDS Receivable", "tcs_payable": "TCS Payable",
 }
 PARENTS = {"cash": "Cash-in-Hand", "upi": "Bank Accounts", "card": "Bank Accounts", "due": "Sundry Debtors",
            "complimentary": "Indirect Expenses", "sales": "Sales Accounts", "cgst": "Duties & Taxes", "sgst": "Duties & Taxes",
@@ -30,7 +31,8 @@ PARENTS = {"cash": "Cash-in-Hand", "upi": "Bank Accounts", "card": "Bank Account
            "salary": "Indirect Expenses", "rent": "Indirect Expenses", "bank_charges": "Indirect Expenses", "tax_paid": "Duties & Taxes",
            "loan": "Loans (Liability)", "suspense": "Suspense A/c", "aggregator": "Sundry Debtors", "interest": "Indirect Incomes",
            "purchase_return": "Purchase Accounts", "refund_in": "Indirect Incomes", "aggregator_charges": "Indirect Expenses",
-           "staff_advance": "Loans & Advances (Asset)"}
+           "staff_advance": "Loans & Advances (Asset)", "other_charges": "Indirect Incomes", "tds_receivable": "Loans & Advances (Asset)",
+           "tcs_payable": "Duties & Taxes"}
 DUTY_HEAD = {"cgst": "Central Tax", "sgst": "State Tax", "igst": "Integrated Tax", "in_cgst": "Central Tax", "in_sgst": "State Tax"}
 
 

@@ -165,7 +165,7 @@ def test_house_account(client, rzp, monkeypatch):
     b = client.get("/api/billing", headers=h(tok)).json()
     assert "scans" in b, b
     assert b["state"] == "house" and b["scans"]["limit"] is None
-    assert client.get("/api/tenant/modules", headers=h(tok)).json()["on"] == ["pos", "stock", "bills", "sheets", "staff"]
+    assert client.get("/api/tenant/modules", headers=h(tok)).json()["on"] == ["pos", "stock", "bills", "sheets", "staff", "invoices"]
     expire_trial(login)
     assert client.post("/api/inventory/suppliers", headers=h(tok), json={"name": "Metro"}).status_code == 201
     assert client.post("/api/billing/subscribe", headers=h(tok), json={"modules": ["pos"], "period": "monthly"}).status_code == 409

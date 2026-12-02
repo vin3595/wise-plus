@@ -51,6 +51,8 @@ import Expenses from "./pages/Expenses";
 import Staff from "./pages/Staff";
 import VijayRas from "./pages/VijayRas";
 import Vouchers from "./pages/Vouchers";
+import Invoices from "./pages/invoicing/Invoices";
+import PublicInvoice from "./pages/invoicing/PublicInvoice";
 import Barcodes from "./pages/Barcodes";
 import Floor from "./pages/Floor";
 import TableService from "./pages/TableService";
@@ -91,6 +93,7 @@ function Shell({ children }: { children: ReactNode }) {
     { label: "Petty expenses", section: "Money", pages: [["/expenses", "Petty expenses", can("billing")]] },
     { label: "Daily sheets", section: "Money", pages: [["/sheets", "Daily sheets", has("sheets") && can("reports.view")], ["/vijay-ras", "Vijay Ras", has("sheets") && can("reports.view")]] },
     { label: "Staff & salary", section: "Money", pages: [["/staff", "Staff & salary", has("staff") && can("staff.manage")]] },
+    { label: "B2B invoices", section: "Money", pages: [["/invoices", "B2B invoices", has("invoices") && can("invoices.manage")]] },
     { label: "Bill keeper", section: "Money", pages: [["/purchase-bills", "Purchase bills", (has("stock") || has("bills")) && can("inventory.manage")],
       ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
     { label: "Supplier dues", section: "Money", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")]] },
@@ -268,6 +271,9 @@ export default function App() {
   // The customer's e-bill from the SMS link.
   const ebill = location.pathname.match(/^\/b\/([^/]+)/);
   if (ebill) return <EBill shareKey={decodeURIComponent(ebill[1])} />;
+  // A B2B invoice or quote from the WhatsApp link.
+  const pubInv = location.pathname.match(/^\/i\/([^/]+)/);
+  if (pubInv) return <PublicInvoice shareKey={decodeURIComponent(pubInv[1])} />;
   // KOT print station on the PC with the USB printer.
   const station = location.pathname.match(/^\/print\/([^/]+)/);
   if (station) return <PrintStation printKey={decodeURIComponent(station[1])} />;
@@ -329,6 +335,7 @@ export default function App() {
         <Route path="/staff" element={<Staff />} />
         <Route path="/vijay-ras" element={<VijayRas />} />
         <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/invoices" element={<Invoices />} />
         <Route path="/share" element={<Share />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/offers" element={<Offers />} />

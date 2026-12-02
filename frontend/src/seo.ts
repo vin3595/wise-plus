@@ -17,5 +17,5 @@ export const PUBLIC_PAGES: { path: string; title: string; description: string }[
 
 /** First path segments the app answers (signed-in screens, links on bills, QR codes, screens). */
 export const APP_PREFIXES = [
-  "access", "accounts", "activity", "admin", "b", "banks", "barcodes", "bill-keeper", "billing", "bills", "branding", "broadcast", "cash", "customer-screen", "customers", "day-close", "display", "dues", "expenses", "feedback", "floor", "invoices", "kds", "kiosk", "kitchen", "login", "menu", "offers", "orders", "outlet-menu", "outlets", "payments", "pos-import", "print", "printing", "purchase-bills", "q", "reports", "screen-ads", "screens", "services", "setup", "share", "sheets", "signup", "sms", "staff", "start", "stock", "tax", "users", "vijay-ras", "vouchers"
+  "access", "accounts", "activity", "admin", "b", "banks", "barcodes", "bill-keeper", "billing", "bills", "branding", "broadcast", "cash", "customer-screen", "customers", "day-close", "display", "dues", "expenses", "feedback", "floor", "i", "invoices", "kds", "kiosk", "kitchen", "login", "menu", "offers", "orders", "outlet-menu", "outlets", "payments", "pos-import", "print", "printing", "purchase-bills", "q", "reports", "screen-ads", "screens", "services", "setup", "share", "sheets", "signup", "sms", "staff", "start", "stock", "tax", "users", "vijay-ras", "vouchers"
 ];

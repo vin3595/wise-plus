@@ -1602,3 +1602,83 @@ def test_daily_sheet_routes_to_expenses_staff_and_vijay_ras(client, monkeypatch)
     assert exp["expenses"] == []
     su = client.get(f"/api/staff/{sur['id']}", headers=h(tok), params={"month": "2026-11"}).json()["summary"]
     assert su["advances_paise"] == 0 and su["present_dates"] == []
+
+
+def test_b2b_invoicing_flow(client, monkeypatch):
+    """Customers, invoice maths (discount spread before GST, half-up rounding), numbering, payments, credit note,
+    quote → invoice, cancel, public link, overview, GSTR-1/3B and Tally."""
+    from app.config import get_settings
+    from app import modules as _mods
+    t = signup(client, "b2binvtest", "9829000194")
+    tok = t["token"]
+    assert client.get("/api/invoicing/customers", headers=h(tok)).status_code == 403          # house businesses only
+    monkeypatch.setattr(get_settings(), "house_tenants", t["tenant"]["login_id"])
+    _mods._cache.clear()
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    r = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Plant", "code": "PL", "gstin": "08AEKPD2272H1ZM", "address": "Jodhpur"})
+    assert r.status_code in (200, 201), r.text
+    oid = r.json()["id"]
+    bad = client.post("/api/invoicing/customers", headers=h(tok), json={"name": "X", "gstin": "123"})
+    assert bad.status_code == 422
+    c1 = client.post("/api/invoicing/customers", headers=h(tok), json={"name": "Sharma Caterers", "gstin": "08ABCDE1234F1Z5", "payment_terms_days": 15}).json()
+    c2 = client.post("/api/invoicing/customers", headers=h(tok), json={"name": "Mumbai Mart", "gstin": "27ABCDE1234F1Z5"}).json()
+    assert c1["state_code"] == "08" and c2["state_code"] == "27"
+    assert client.post("/api/invoicing/customers", headers=h(tok), json={"name": "Dup", "gstin": "08ABCDE1234F1Z5"}).status_code == 409
+    lines = [{"description": "Vanilla tub 5L", "hsn": "2105", "qty": 2, "unit": "tub", "rate_paise": 100000, "gst_bp": 1800},
+             {"description": "Cones", "hsn": "1905", "qty": 1, "rate_paise": 50000, "gst_bp": 500}]
+    d = client.post("/api/invoicing/docs", headers=h(tok), json={"outlet_id": oid, "customer_id": c1["id"], "doc_date": "2026-11-20",
+                                                                 "lines": lines, "discount_bp": 1000}).json()
+    assert d["status"] == "draft" and d["number"] is None and d["supply_type"] == "intra"
+    # 2500 - 10% = 2250 taxable; 1800 @18% (162+162) + 450 @5% (11.25+11.25) = 2596.50 → 2597 (half up)
+    assert (d["taxable_paise"], d["cgst_paise"], d["sgst_paise"], d["igst_paise"]) == (225000, 17325, 17325, 0)
+    assert d["total_paise"] == 259700 and d["round_off_paise"] == 50 and d["due_date"] == "2026-12-05"
+    d = client.post(f"/api/invoicing/docs/{d['id']}/issue", headers=h(tok)).json()
+    assert d["number"] == "INV/26-27/0001" and d["status"] == "issued"
+    assert client.put(f"/api/invoicing/docs/{d['id']}", headers=h(tok), json={"outlet_id": oid, "customer_id": c1["id"], "doc_date": "2026-11-20", "lines": lines}).status_code == 409
+    assert client.delete(f"/api/invoicing/docs/{d['id']}", headers=h(tok)).status_code == 409
+    # inter-state: IGST
+    d2 = client.post("/api/invoicing/docs", headers=h(tok), json={"outlet_id": oid, "customer_id": c2["id"], "doc_date": "2026-11-21", "lines": lines[:1]}).json()
+    assert d2["supply_type"] == "inter" and d2["igst_paise"] == 36000 and d2["cgst_paise"] == 0
+    d2 = client.post(f"/api/invoicing/docs/{d2['id']}/issue", headers=h(tok)).json()
+    assert d2["number"] == "INV/26-27/0002"
+    # payments: part, then a credit note, then the rest
+    p = client.post("/api/invoicing/payments", headers=h(tok), json={"customer_id": c1["id"], "doc_id": d["id"], "amount_paise": 100000, "paid_on": "2026-11-25", "mode": "upi"}).json()
+    assert p["balance_paise"] == 159700
+    assert client.get(f"/api/invoicing/docs/{d['id']}", headers=h(tok)).json()["status"] == "partial"
+    cn = client.post("/api/invoicing/docs", headers=h(tok), json={"doc_type": "credit_note", "outlet_id": oid, "customer_id": c1["id"], "doc_date": "2026-11-26",
+                                                                  "against_id": d["id"], "lines": [{"description": "Cones returned", "qty": 1, "rate_paise": 50000, "gst_bp": 500}]}).json()
+    cn = client.post(f"/api/invoicing/docs/{cn['id']}/issue", headers=h(tok)).json()
+    assert cn["number"] == "CN/26-27/0001" and cn["total_paise"] == 52500
+    client.post("/api/invoicing/payments", headers=h(tok), json={"customer_id": c1["id"], "amount_paise": 107200, "paid_on": "2026-11-28", "mode": "bank"})
+    inv = client.get(f"/api/invoicing/docs/{d['id']}", headers=h(tok)).json()
+    assert inv["status"] == "paid" and inv["due_paise"] == 0
+    cust = client.get(f"/api/invoicing/customers/{c1['id']}", headers=h(tok)).json()
+    assert cust["balance_paise"] == 0 and cust["statement"][-1]["balance_paise"] == 0
+    # a payment for an invoice can't be left hanging by cancelling it
+    assert client.post(f"/api/invoicing/docs/{d['id']}/cancel", headers=h(tok), json={"reason": "wrong"}).status_code == 409
+    # quote → invoice
+    q = client.post("/api/invoicing/docs", headers=h(tok), json={"doc_type": "quote", "outlet_id": oid, "customer_id": c2["id"], "doc_date": "2026-11-22", "lines": lines}).json()
+    q = client.post(f"/api/invoicing/docs/{q['id']}/issue", headers=h(tok)).json()
+    assert q["number"] == "QT/26-27/0001"
+    conv = client.post(f"/api/invoicing/docs/{q['id']}/convert", headers=h(tok)).json()
+    assert conv["doc_type"] == "invoice" and conv["status"] == "draft" and conv["against_id"] == q["id"]
+    assert client.get(f"/api/invoicing/docs/{q['id']}", headers=h(tok)).json()["status"] == "converted"
+    # cancel keeps the number
+    can = client.post(f"/api/invoicing/docs/{d2['id']}/cancel", headers=h(tok), json={"reason": "Order called off"}).json()
+    assert can["status"] == "cancelled" and can["number"] == "INV/26-27/0002"
+    # share link works without signing in
+    sh = client.post(f"/api/invoicing/docs/{d['id']}/share", headers=h(tok)).json()
+    key = sh["link"].rsplit("/", 1)[1]
+    pub = client.get(f"/api/public/invoice/{key}")
+    assert pub.status_code == 200 and pub.json()["number"] == "INV/26-27/0001" and "share_key" not in pub.json()
+    ov = client.get("/api/invoicing/overview", headers=h(tok)).json()
+    assert ov["receivable_paise"] == 0 and ov["drafts"] == 1
+    # GST returns for November
+    g1 = client.get("/api/invoicing/gstr1", headers=h(tok), params={"month": "2026-11"}).json()
+    assert [r["number"] for r in g1["b2b"]] == ["INV/26-27/0001"] and [r["number"] for r in g1["cdnr"]] == ["CN/26-27/0001"]
+    assert {s["series"]: s["cancelled"] for s in g1["docs"]}["INV/26-27"] == 1 and g1["totals"]["taxable_paise"] == 225000 - 50000
+    g3 = client.get("/api/invoicing/gstr3b", headers=h(tok), params={"month": "2026-11"}).json()
+    assert g3["payable"]["cgst_paise"] == 17325 - 1250
+    # Tally: the invoice and the receipts
+    x = client.get("/api/accounts/tally", headers=h(tok), params={"kind": "invoices", "date_from": "2026-11-01", "date_to": "2026-11-30"})
+    assert x.status_code == 200 and b"INV/26-27/0001" in x.content and b"Credit Note" in x.content and b"Receipt" in x.content

@@ -1246,3 +1246,22 @@ table.kv td:last-child { text-align: right; }
 .sheet-who.ok { background: rgba(34, 139, 84, 0.12); color: #1f7a4c; }
 .sheet-who.warn { background: rgba(184, 115, 10, 0.14); color: var(--amber); }
 .sheet-plan { display: grid; gap: 0.2rem; }
+
+/* wise-plus: B2B invoicing */
+.st-pill { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--line); color: var(--ink-2); white-space: nowrap; }
+.st-pill.ok { background: #dcfce7; color: #166534; } .st-pill.warn { background: #fef3c7; color: #92400e; }
+.st-pill.bad { background: #fee2e2; color: #991b1b; } .st-pill.off { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+.aging-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--line); margin: 0.4rem 0; }
+.ag-current { background: #22c55e; } .ag-1-30 { background: #facc15; } .ag-31-60 { background: #fb923c; } .ag-61-90 { background: #ef4444; } .ag-90p { background: #7f1d1d; }
+i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px; vertical-align: -1px; margin-right: 0.2rem; }
+.trend { display: flex; gap: 0.6rem; align-items: flex-end; height: 160px; padding-top: 0.5rem; }
+.trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+.trend-bars { height: 124px; display: flex; gap: 3px; align-items: flex-end; width: 100%; justify-content: center; }
+.tb { display: block; width: 40%; max-width: 22px; border-radius: 4px 4px 0 0; min-height: 2px; } .tb.inv, .tb-inv { background: var(--brand); } .tb.got, .tb-got { background: #22c55e; }
+.inv-lines { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem; }
+.inv-line { display: grid; grid-template-columns: minmax(160px, 3fr) 0.9fr 0.7fr 0.7fr 1fr 0.7fr 1.1fr 1fr auto; gap: 0.35rem; align-items: center; }
+.inv-amt { text-align: right; font-weight: 600; }
+@media (max-width: 760px) {
+  .inv-line { grid-template-columns: 1fr 1fr 1fr; padding: 0.5rem; border: 1px solid var(--line); border-radius: 10px; }
+  .inv-line .inv-desc { grid-column: 1 / -1; } .inv-amt { grid-column: span 2; }
+}

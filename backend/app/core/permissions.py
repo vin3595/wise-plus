@@ -35,6 +35,7 @@ class Perm(str, Enum):
     ads_manage = "ads.manage"                # pictures and videos on the customer screen
     banks = "banks.manage"                   # wise-plus: bank accounts, bank statements, accounts exports (owner unless given)
     staff_manage = "staff.manage"            # wise-plus: staff, attendance, salary and advances (owner unless given)
+    invoices_manage = "invoices.manage"      # wise-plus: B2B invoices, quotes, customers' payments
 
 
 ALL = set(Perm)
@@ -45,7 +46,7 @@ ROLE_PERMS: dict[Role, set[Perm]] = {
         Perm.menu_override, Perm.menu_view, Perm.reports_view, Perm.costing_view,
         Perm.billing, Perm.kot_send, Perm.kds_view, Perm.kds_update, Perm.order_complete, Perm.stock_count,
         Perm.users_manage, Perm.inventory_manage, Perm.day_close, Perm.loyalty_manage, Perm.approve, Perm.cash_expected,
-        Perm.ads_manage,
+        Perm.ads_manage, Perm.invoices_manage,
     },
     Role.cashier: {Perm.menu_view, Perm.billing, Perm.kot_send, Perm.kds_view, Perm.order_complete, Perm.stock_count},
     Role.captain: {Perm.menu_view, Perm.kot_send, Perm.kds_view, Perm.order_complete},
@@ -73,6 +74,7 @@ CATALOG: dict[Perm, tuple[str, str, str, bool]] = {
     Perm.kds_update: ("Kitchen", "Move tickets on the kitchen display", "Preparing, ready.", False),
     Perm.cash_expected: ("Cash", "See expected cash and every cashier's shift", "Without it a cashier counts blind: they never see what the drawer should hold.", True),
     Perm.day_close: ("Cash", "Close the day, manage drawers", "Day close, reopening a day, adding drawers.", True),
+    Perm.invoices_manage: ("Money", "B2B invoices and quotes", "Make GST invoices, quotes and credit notes for business customers, and record their payments.", True),
     Perm.reports_view: ("Reports", "See reports and accounts", "Sales, GST, cash, Tally and Excel files.", True),
     Perm.costing_view: ("Reports", "See costs and margins", "Purchase prices, recipe cost, food cost %, stock value.", True),
     Perm.stock_count: ("Stock", "Enter closing stock counts", "Blind: they don't see expected stock.", False),

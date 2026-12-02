@@ -204,6 +204,57 @@ def staff_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, whol
     return out
 
 
+def invoice_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict) -> list[Voucher]:
+    """wise-plus: B2B invoices (Sales), credit notes (Credit Note) and debit notes (Debit Note) from invoicing."""
+    from .invoicing.models import InvDoc
+    out = []
+    for d in db.scalars(select(InvDoc).where(InvDoc.outlet_id.in_(outlets), InvDoc.doc_type.in_(("invoice", "credit_note", "debit_note")),
+                                             InvDoc.status.in_(("issued", "partial", "paid")), InvDoc.doc_date >= d1, InvDoc.doc_date <= d2)
+                        .order_by(InvDoc.doc_date, InvDoc.number)):
+        party = (d.customer.get("name") or "Customer").strip()
+        kind = {"invoice": "Sales", "credit_note": "Credit Note", "debit_note": "Debit Note"}[d.doc_type]
+        sign = -1 if d.doc_type == "credit_note" else 1          # a credit note reverses the sale
+        v = Voucher(kind, d.doc_date, d.number, f"{kind} {d.number} to {party}" + (f" · PO {d.po_number}" if d.po_number else ""), party=party)
+        v.add(party, -sign * (d.total_paise - d.tds_paise + d.tcs_paise))
+        if d.tds_paise:
+            v.add(L(ledgers, "tds_receivable"), -sign * d.tds_paise)
+        by_rate: dict[int, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
+        for ln in d.lines:
+            r = by_rate[int(ln["gst_bp"])]
+            r[0] += ln["taxable_paise"]; r[1] += ln["cgst_paise"]; r[2] += ln["sgst_paise"]; r[3] += ln["igst_paise"]  # noqa: E702
+        for rate, (tx, c, sg, ig) in sorted(by_rate.items()):
+            v.add(L(ledgers, "sales", rate), sign * tx)
+            v.add(L(ledgers, "cgst"), sign * c)
+            v.add(L(ledgers, "sgst"), sign * sg)
+            v.add(L(ledgers, "igst"), sign * ig)
+        v.add(L(ledgers, "other_charges"), sign * (d.shipping_paise + d.other_paise))
+        v.add(L(ledgers, "tcs_payable"), sign * d.tcs_paise)
+        v.add(L(ledgers, "round_off"), sign * d.round_off_paise)
+        out.append(v)
+    return out
+
+
+def receipt_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, whole: bool) -> list[Voucher]:
+    """wise-plus: money received from B2B customers (Receipt)."""
+    from .invoicing.models import InvDoc, InvPayment
+    mode_ledger = {"cash": L(ledgers, "cash"), "upi": L(ledgers, "upi"), "card": L(ledgers, "card"), "cheque": L(ledgers, "bank"),
+                   "bank": L(ledgers, "bank"), "other": L(ledgers, "suspense")}
+    keep = {str(o) for o in outlets}
+    seller = {d.id: str(d.outlet_id) for d in db.scalars(select(InvDoc).where(InvDoc.doc_type.in_(("invoice", "debit_note"))))}
+    from .invoicing.models import InvCustomer
+    names = {c.id: c.name for c in db.scalars(select(InvCustomer))}
+    out = []
+    for p in db.scalars(select(InvPayment).where(InvPayment.paid_on >= d1, InvPayment.paid_on <= d2).order_by(InvPayment.paid_on, InvPayment.created_at)):
+        if not whole and not (p.doc_id and seller.get(p.doc_id) in keep):
+            continue                    # a firm's export: only payments for that firm's invoices
+        party = names.get(p.customer_id, "Customer")
+        v = Voucher("Receipt", p.paid_on, f"RCPT-{str(p.id)[:8]}", f"Received from {party} ({p.mode})" + (f" · {p.reference}" if p.reference else ""), party=party)
+        v.add(mode_ledger.get(p.mode, L(ledgers, "suspense")), -p.amount_paise)
+        v.add(party, p.amount_paise)
+        out.append(v)
+    return out
+
+
 BANK_OUT = {"expense": None, "salary": "salary", "rent": "rent", "charges": "bank_charges", "tax": "tax_paid", "loan": "loan",
             "drawing": "drawings", "other_out": "suspense"}
 BANK_IN = {"aggregator": "aggregator", "capital": "capital", "refund": "refund_in", "other_in": "suspense"}
@@ -282,7 +333,8 @@ def extra_masters(db: Session, ledgers: dict, accts) -> list[tuple[str, str, str
     from .models import CashMovement
     names = [(_bank_ledger(a, ledgers), "Bank Accounts", None) for a in accts]
     for key in ("bank", "drawings", "capital", "salary", "rent", "bank_charges", "tax_paid", "loan", "suspense", "aggregator",
-                "interest", "purchase_return", "refund_in", "aggregator_charges", "staff_advance"):
+                "interest", "purchase_return", "refund_in", "aggregator_charges", "staff_advance", "other_charges", "tds_receivable",
+                "tcs_payable"):
         names.append((L(ledgers, key), tally.PARENTS[key], None))
     heads = set(db.scalars(select(BankTxn.category).where(BankTxn.kind == "expense", BankTxn.category.is_not(None)).distinct()).all())
     heads |= set(db.scalars(select(CashMovement.category).where(CashMovement.purpose == "expense", CashMovement.category.is_not(None)).distinct()).all())
@@ -290,6 +342,8 @@ def extra_masters(db: Session, ledgers: dict, accts) -> list[tuple[str, str, str
     heads |= set(db.scalars(select(PettyExpense.category).where(PettyExpense.status == "ok").distinct()).all())
     names += [(h.strip(), "Indirect Expenses", None) for h in sorted(heads) if h and h.strip() and h.strip() != "Family payouts"]
     names.append(("Cash Expenses", "Indirect Expenses", None))
+    from .invoicing.models import InvCustomer
+    names += [(c.name.strip(), "Sundry Debtors", None) for c in db.scalars(select(InvCustomer)) if c.name.strip()]
     names.append((PETTY, "Cash-in-Hand", None))
     return names
 

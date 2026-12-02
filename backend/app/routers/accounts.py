@@ -110,7 +110,7 @@ def _attach(content: bytes, name: str, mime: str) -> Response:
 # ------------------------------------------------------------------ Tally
 
 @router.get("/accounts/tally")
-def tally_file(kind: str = Query(pattern=r"^(masters|sales|purchases|credit_notes|suppliers|cash|bank|all)$"), outlet_id: uuid.UUID | None = None,
+def tally_file(kind: str = Query(pattern=r"^(masters|sales|purchases|credit_notes|invoices|suppliers|cash|bank|all)$"), outlet_id: uuid.UUID | None = None,
                date_from: date | None = None, date_to: date | None = None, gstin: str | None = None,
                auth: Auth = Depends(require(Perm.reports_view)), db: Session = Depends(get_db)) -> Response:
     from .. import books
@@ -121,7 +121,9 @@ def tally_file(kind: str = Query(pattern=r"^(masters|sales|purchases|credit_note
     span = f"{d1}" + ("" if d1 == d2 else f"-to-{d2}")
     if kind == "masters":
         days = _day_sales(db, outlets, d1, d2)
-        rates = sorted({r for d in days for r in d.by_rate} | {500})
+        from ..invoicing.models import InvDoc
+        inv_rates = {int(ln["gst_bp"]) for (lines,) in db.execute(select(InvDoc.lines).where(InvDoc.outlet_id.in_(outlets), InvDoc.doc_type != "quote")) for ln in lines}
+        rates = sorted({r for d in days for r in d.by_rate} | {500} | inv_rates)
         prates = sorted({ln["gst_bp"] for p, _ in _supplier_bills(db, outlets, d1, d2) for ln in p.lines} | {500, 1800})
         names: list[tuple[str, str, str | None]] = []
         for key in ("cash", "upi", "card", "due", "complimentary", "cgst", "sgst", "igst", "round_off", "in_cgst", "in_sgst"):
@@ -169,6 +171,9 @@ def vouchers_for(db: Session, kind: str, outlets, whole: bool, d1: date, d2: dat
         out += _purchase_vouchers(db, outlets, d1, d2, ledgers)
     if kind in ("credit_notes", "all"):
         out += books.credit_note_vouchers(db, outlets, d1, d2, ledgers, accts)
+    if kind in ("invoices", "all"):
+        out += books.invoice_vouchers(db, outlets, d1, d2, ledgers)
+        out += books.receipt_vouchers(db, outlets, d1, d2, ledgers, whole)
     if kind in ("suppliers", "all"):
         out += books.supplier_vouchers(db, d1, d2, ledgers, accts, whole)
     if kind in ("cash", "all"):
