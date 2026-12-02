@@ -168,6 +168,45 @@ def test_scan_endpoint_drafts_and_remembers(monkeypatch):
     waiting = c.get("/api/inventory/purchases/scan/pending", headers=h(tok)).json()
     assert [w["id"] for w in waiting] == [d["scan_id"]] and waiting[0]["source"] == "batch"
 
+    # Pages of one bill: photos combined into one PDF and read once
+    import io as _io
+    from PIL import Image as _Image
+    def jpg(color):
+        b = _io.BytesIO(); _Image.new("RGB", (40, 60), color).save(b, format="JPEG"); return b.getvalue()
+    seen = {}
+    async def read_pages(data, ct, name):
+        seen["ct"], seen["pdf"] = ct, data[:4]
+        return await read(data, ct, name)
+    monkeypatch.setattr(extraction, "extract_bill_from_file", read_pages)
+    r = c.post("/api/inventory/purchases/scan", headers=h(tok), data={"outlet_id": out["id"]},
+               files=[("file", ("p1.jpg", jpg("white"), "image/jpeg")), ("more", ("p2.jpg", jpg("gray"), "image/jpeg"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["pages"] == 2 and seen == {"ct": "application/pdf", "pdf": b"%PDF"}
+    monkeypatch.setattr(extraction, "extract_bill_from_file", read)
+
+    # Billed to another business: the buyer's GSTIN isn't one of ours
+    import uuid as _uuid
+    from app.db import system_session
+    from app.models import Outlet
+    with system_session() as db:
+        db.get(Outlet, _uuid.UUID(out["id"])).gstin = "08AEKPD2272H1ZM"
+        db.commit()
+    async def read_other(data, ct, name):
+        bill, thumb = await read(data, ct, name)
+        return {**bill, "invoice_number": "SD-99", "buyer_gstin": "08ZZZZZ9999Z1Z5", "buyer_name": "Someone Else"}, thumb
+    monkeypatch.setattr(extraction, "extract_bill_from_file", read_other)
+    d = c.post("/api/inventory/purchases/scan", headers=h(tok), data={"outlet_id": out["id"]}, files={"file": ("b.jpg", b"jpegbytes", "image/jpeg")}).json()
+    assert d["buyer_mismatch"] == {"gstin": "08ZZZZZ9999Z1Z5", "name": "Someone Else"}
+    from app.purchases_ai.service import ready_to_save
+    assert any("another business" in w for w in ready_to_save(d))
+    monkeypatch.setattr(extraction, "extract_bill_from_file", read)
+
+    # Read a saved bill's photo again: a fresh draft that points at the purchase to edit
+    kept_id = kept[0]["id"]
+    r = c.post(f"/api/inventory/purchases/scan/rescan/{kept_id}", headers=h(tok))
+    assert r.status_code == 200, r.text
+    assert r.json()["purchase_id"] == p.json()["id"] and r.json()["invoice_no"] == "SD-77"
+
     # Not a bill
     async def selfie(png):
         return {"type": "RANDOM_PHOTO", "confidence": 97, "reason": "a photo of a cup", "accepted": False, "should_warn": False}

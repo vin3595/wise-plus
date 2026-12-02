@@ -166,7 +166,7 @@ async def _read_sent_bill(chosen: tuple, phone10: str, media_id: str, mime: str,
             path = os.path.join(folder, f"{sid}.{EXT.get(ct, 'bin')}")
             with open(path, "wb") as f:
                 f.write(data)
-            d = tenant_draft(db, bill)
+            d = tenant_draft(db, bill, out.id)
             db.add(ScannedBill(id=sid, tenant_id=uuid.UUID(tenant_id), outlet_id=out.id, sender=phone10, user_id=uuid.UUID(user_id),
                                file_path=path, draft={**d, "thumbnail": thumb, "low_confidence": bool(kind.get("should_warn")), "_bill": bill}))
             why = ready_to_save(d)
@@ -299,11 +299,11 @@ def save_or_discard(db: Session, chosen: tuple, phone10: str, save: bool, add_ne
     if Perm.inventory_manage not in effective(uuid.UUID(tenant_id), Role(role)):
         return Reply("Your account can't add purchases.")
     # Match again: a supplier or stock item may have been added since the photo came in.
-    d = tenant_draft(db, b.draft.get("_bill") or {}) if b.draft.get("_bill") else b.draft
+    d = tenant_draft(db, b.draft.get("_bill") or {}, b.outlet_id) if b.draft.get("_bill") else b.draft
     made: list[str] = []
     if add_new_items and ready_to_save(d) and _addable(d):
         made = add_new(db, d, Auth(user_id=uuid.UUID(user_id), tenant_id=uuid.UUID(tenant_id), role=Role(role), outlet_id=None, via="whatsapp"))
-        d = tenant_draft(db, b.draft.get("_bill") or {}) if b.draft.get("_bill") else d
+        d = tenant_draft(db, b.draft.get("_bill") or {}, b.outlet_id) if b.draft.get("_bill") else d
     why = ready_to_save(d)
     if why:
         b.draft = {**d, "thumbnail": b.draft.get("thumbnail"), "_bill": b.draft.get("_bill")}

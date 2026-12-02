@@ -58,9 +58,9 @@ def _statement(auth: Auth, st: dict) -> dict:
         return check(db, auth.tenant_id, st, new_supplier=False)
 
 
-def _draft(auth: Auth, bill: dict) -> dict:
+def _draft(auth: Auth, bill: dict, outlet_id: uuid.UUID | None = None) -> dict:
     with tenant_session(auth.tenant_id) as db:
-        return tenant_draft(db, bill)
+        return tenant_draft(db, bill, outlet_id)
 
 
 def _count(auth: Auth) -> None:
@@ -69,19 +69,50 @@ def _count(auth: Auth) -> None:
         count_scan(db, db.get(Tenant, auth.tenant_id))
 
 
+def combine_pages(pages: list[tuple[bytes, str, str]]) -> tuple[bytes, str, str]:
+    """Photos of the pages of one bill → one PDF, read as a single bill (Ease My Bill's 'Combine pages')."""
+    import io
+    from PIL import Image
+    try:
+        from pillow_heif import register_heif_opener  # type: ignore
+        register_heif_opener()
+    except ImportError:
+        pass
+    imgs = []
+    for data, ct, name in pages:
+        if ct == "application/pdf" or name.lower().endswith(".pdf"):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Combine photos only: a PDF already holds all its pages")
+        try:
+            im = Image.open(io.BytesIO(data))
+            im.load()
+        except Exception as e:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Couldn't open {name}") from e
+        if max(im.size) > 2400:
+            im.thumbnail((2400, 2400))
+        imgs.append(im.convert("RGB"))
+    out = io.BytesIO()
+    imgs[0].save(out, format="PDF", save_all=True, append_images=imgs[1:], resolution=150)
+    return out.getvalue(), "application/pdf", "pages.pdf"
+
+
 @router.post("", dependencies=[Depends(live_check)])
 async def scan_bill(outlet_id: uuid.UUID = Form(...), file: UploadFile = File(...), batch: bool = Form(False),
-                    auth: Auth = Depends(require(Perm.inventory_manage))) -> dict:
+                    more: list[UploadFile] = File(default=[]), auth: Auth = Depends(require(Perm.inventory_manage))) -> dict:
+    """One bill: a photo or PDF, or (with `more`) photos of each page of one bill."""
     await run_in_threadpool(_check, auth, outlet_id)
-    ct = (file.content_type or "").lower()
-    name = file.filename or "bill"
-    if ct not in ACCEPT and not name.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic")):
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Send a photo (JPG, PNG, WebP) or a PDF of the bill")
-    data = await file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "That file is over 15 MB")
-    if not data:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The file is empty")
+    got = []
+    for f in [file, *more][:10]:
+        ct = (f.content_type or "").lower()
+        name = f.filename or "bill"
+        if ct not in ACCEPT and not name.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic")):
+            raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Send a photo (JPG, PNG, WebP) or a PDF of the bill")
+        data = await f.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "That file is over 15 MB")
+        if not data:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The file is empty")
+        got.append((data, ct, name))
+    data, ct, name = got[0] if len(got) == 1 else await run_in_threadpool(combine_pages, got)
     from ..ledger import statement as stm
     if not enabled():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Bill scanning isn't switched on: the server needs WISE_GEMINI_API_KEY")
@@ -102,13 +133,45 @@ async def scan_bill(outlet_id: uuid.UUID = Form(...), file: UploadFile = File(..
     except ScanError as e:
         raise HTTPException(e.status, str(e)) from e
     await run_in_threadpool(_count, auth)
-    draft = await run_in_threadpool(_draft, auth, bill)
+    draft = await run_in_threadpool(_draft, auth, bill, outlet_id)
     draft["thumbnail"] = thumb
+    draft["pages"] = len(got)
     draft["low_confidence"] = bool(kind.get("should_warn"))
     # Bill keeper: the original photo/PDF is kept and linked to the purchase once it's saved.
     # batch: several bills picked at once go to "Waiting to be checked", like bills sent on WhatsApp.
     draft["scan_id"] = await run_in_threadpool(_keep, auth, outlet_id, data, ct, name, draft, bill, "batch" if batch else "app")
     return draft
+
+
+@router.post("/rescan/{scan_id}", dependencies=[Depends(live_check)])
+async def rescan(scan_id: uuid.UUID, auth: Auth = Depends(require(Perm.inventory_manage))) -> dict:
+    """Read a kept bill again (a waiting one, or the photo of a saved purchase) and return a fresh draft.
+    For a saved purchase the draft carries purchase_id, so the app opens it as an edit of that bill."""
+    def load():
+        with tenant_session(auth.tenant_id) as db:
+            b = db.get(ScannedBill, scan_id)
+            if b is None or not b.file_path or not os.path.exists(b.file_path):
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "The photo of this bill isn't kept")
+            with open(b.file_path, "rb") as f:
+                return f.read(), b.file_path, b.outlet_id, b.purchase_id
+    data, path, outlet_id, purchase_id = await run_in_threadpool(load)
+    await run_in_threadpool(_check, auth, outlet_id)
+    ext = path.rsplit(".", 1)[-1].lower()
+    ct = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "heic": "image/heic", "pdf": "application/pdf"}.get(ext, "")
+    try:
+        bill, thumb, kind = await read_bill(data, ct, path.rsplit("/", 1)[-1])
+    except ScanError as e:
+        raise HTTPException(e.status, str(e)) from e
+    await run_in_threadpool(_count, auth)
+    draft = await run_in_threadpool(_draft, auth, bill, outlet_id)
+
+    def save():
+        with tenant_session(auth.tenant_id) as db:
+            b = db.get(ScannedBill, scan_id)
+            b.draft = {**draft, "_bill": bill}
+    await run_in_threadpool(save)
+    return {**draft, "thumbnail": thumb, "low_confidence": bool(kind.get("should_warn")), "scan_id": str(scan_id),
+            "purchase_id": str(purchase_id) if purchase_id else None}
 
 
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf"}
@@ -162,7 +225,7 @@ def pending_one(bill_id: uuid.UUID, db: Session = Depends(get_db), auth: Auth = 
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     if b.status == "pending":
         # Suppliers or stock items may have been added since it was read: match again.
-        fresh = tenant_draft(db, {**(b.draft.get("_bill") or {})}) if b.draft.get("_bill") else None
+        fresh = tenant_draft(db, {**(b.draft.get("_bill") or {})}, b.outlet_id) if b.draft.get("_bill") else None
         if fresh:
             b.draft = {**fresh, "thumbnail": b.draft.get("thumbnail"), "_bill": b.draft["_bill"]}
     return _pending_out(b, True)

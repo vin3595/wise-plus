@@ -1265,3 +1265,4 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
   .inv-line { grid-template-columns: 1fr 1fr 1fr; padding: 0.5rem; border: 1px solid var(--line); border-radius: 10px; }
   .inv-line .inv-desc { grid-column: 1 / -1; } .inv-amt { grid-column: span 2; }
 }
+.scan-choice { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }

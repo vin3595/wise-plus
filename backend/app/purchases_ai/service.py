@@ -70,7 +70,26 @@ async def read_bill(data: bytes, content_type: str, name: str, kind: dict | None
     return bill, thumb, kind
 
 
-def tenant_draft(db: Session, bill: dict) -> dict:
+def buyer_check(db: Session, bill: dict, outlet_id: uuid.UUID | None) -> dict:
+    """Is the bill addressed to this business? The buyer's GSTIN printed on it against the outlets' GSTINs
+    (Ease My Bill turned away bills of another business). Returns what to tell the person, {} when fine."""
+    from ..models import Outlet
+    buyer = (bill.get("buyer_gstin") or "").strip().upper()
+    if len(buyer) != 15:
+        return {}
+    outlets = {o.id: o for o in db.scalars(select(Outlet).where(Outlet.is_training.is_(False)))}
+    ours = {(o.gstin or "").strip().upper(): o for o in outlets.values() if o.gstin}
+    if not ours:
+        return {}
+    if buyer not in ours:
+        return {"buyer_mismatch": {"gstin": buyer, "name": bill.get("buyer_name")}}
+    o = ours[buyer]
+    if outlet_id and o.id != outlet_id and (outlets.get(outlet_id) and (outlets[outlet_id].gstin or "").strip().upper() != buyer):
+        return {"buyer_outlet": {"id": str(o.id), "name": o.name}}
+    return {}
+
+
+def tenant_draft(db: Session, bill: dict, outlet_id: uuid.UUID | None = None) -> dict:
     """Match a read bill against this restaurant's suppliers and stock items; learn from earlier bills."""
     items = [{"id": str(i.id), "name": i.name, "unit": i.unit, "purchase_units": i.purchase_units or []}
              for i in db.scalars(select(StockItem).where(StockItem.is_active.is_(True), StockItem.kind == "raw"))]
@@ -93,6 +112,7 @@ def tenant_draft(db: Session, bill: dict) -> dict:
                                                    Purchase.status == "posted").limit(1))
             if dup is not None:
                 draft["duplicate"] = {"id": str(dup.id), "invoice_date": str(dup.invoice_date), "total_paise": dup.total_paise}
+    draft.update(buyer_check(db, bill, outlet_id))
     return draft
 
 
@@ -101,6 +121,8 @@ def ready_to_save(draft: dict) -> list[str]:
     why = []
     if draft.get("duplicate"):
         why.append("it looks entered already")
+    if draft.get("buyer_mismatch"):
+        why.append(f"it's billed to another business (GSTIN {draft['buyer_mismatch']['gstin']})")
     if not draft.get("supplier"):
         why.append(f"the supplier “{draft.get('vendor') or '?'}” isn't in Wise yet")
     unmatched = [ln["bill_name"] for ln in draft.get("lines", []) if not ln.get("stock_item_id")]

@@ -40,7 +40,7 @@ export default function PurchaseBills() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [n, setN] = useState(0);
-  const { busy, error } = useAction();
+  const { busy, error, run } = useAction();
   useEffect(() => {
     api<{ id: string; name: string }[]>("/tenant/outlets").then(setOutlets).catch(() => setOutlets([]));
     api<{ id: string; name: string }[]>("/inventory/suppliers").then(setSups).catch(() => setSups([]));
@@ -67,6 +67,12 @@ export default function PurchaseBills() {
   const toggle = (id: string) => setSel((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   const [deleting, setDeleting] = useState(false);
   const del = () => setDeleting(true);
+  /** Read the kept photo again and open the bill for editing with the fresh reading. */
+  const readAgain = (p: P) => run(async () => {
+    const d = await api<Record<string, unknown>>(`/inventory/purchases/scan/rescan/${p.file_id}`, { body: {} });
+    try { sessionStorage.setItem("wise-edit-purchase", JSON.stringify({ ...p, rescan: d })); } catch { /* storage unavailable */ }
+    navigate("/stock");
+  });
   const viewFile = async (p: P) => {
     const r = await fetch(`/api/inventory/purchases/scan/kept/${p.file_id}/file`, { headers: { Authorization: `Bearer ${tokenStore.get()}` } });
     if (r.ok) window.open(URL.createObjectURL(await r.blob()), "_blank");
@@ -143,7 +149,8 @@ export default function PurchaseBills() {
                       <ul className="plain">{p.lines.map((l, i) => (
                         <li key={i}>{l.name} · {Number((l.qty_m / 1000).toFixed(3))} {l.unit} · {formatPaise(l.amount_paise)}{l.gst_bp ? ` + ${l.gst_bp / 100}% GST` : ""}</li>))}</ul>
                       <span className="muted small">Before GST {formatPaise(p.amount_paise)} · GST {formatPaise(p.tax_paise)}{p.notes ? ` · ${p.notes}` : ""}</span>
-                      {p.status === "posted" && <div><button className="link" onClick={() => { try { sessionStorage.setItem("wise-edit-purchase", JSON.stringify(p)); } catch { /* */ } navigate("/stock"); }}>Edit this bill</button></div>}
+                      {p.status === "posted" && <div className="row wrap"><button className="link" onClick={() => { try { sessionStorage.setItem("wise-edit-purchase", JSON.stringify(p)); } catch { /* */ } navigate("/stock"); }}>Edit this bill</button>
+                        {p.file_id && <button className="link" disabled={busy} onClick={() => readAgain(p)}>Read the photo again</button>}</div>}
                       {p.status === "cancelled" && <p className="small deleted-why">Deleted{p.cancelled_at ? ` ${new Date(p.cancelled_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}
                         {p.cancelled_by ? ` by ${p.cancelled_by}` : ""}{p.cancel_approved_by && p.cancel_approved_by !== p.cancelled_by ? ` (PIN: ${p.cancel_approved_by})` : ""}{p.cancel_reason ? ` · “${p.cancel_reason}”` : ""}</p>}
                     </td></tr>)}

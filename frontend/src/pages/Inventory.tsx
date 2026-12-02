@@ -309,6 +309,9 @@ function PurchasesTab({ outletId, items, suppliers, onChange, editRow, onEditUse
       return { key: newId(), item, qty: String(Number((l.qty_m / 1000).toFixed(3))), unit: l.unit, amount: l.amount_paise != null ? paiseToInput(l.amount_paise) : "",
         gst: String((l.gst_bp || 0) / 100), billName: l.bill_name || (item ? undefined : l.name) };
     }));
+    // "Read the photo again" from Purchase bills: the fresh reading replaces the lines, saving still edits this bill
+    const again = (p as PurchaseRow & { rescan?: ScanDraft }).rescan;
+    if (again) fromScan(again);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const stopEdit = () => { setEditing(null); setLines([]); setInvoice(""); setSupplierId(""); };
@@ -334,6 +337,18 @@ function PurchasesTab({ outletId, items, suppliers, onChange, editRow, onEditUse
   const tax = lines.reduce((s, l) => s + Math.floor(((inputToPaise(l.amount || "0") ?? 0) * Number(l.gst || 0) * 100 + 5000) / 10000), 0);
   const invalid = lines.some((l) => !l.item || parseQty(l.qty) === null || !parseQty(l.qty) || inputToPaise(l.amount || "0") === null);
 
+  /** Discount or GST mismatch: scale every line so the bill adds up to what it says (Ease My Bill's "fix discount"). */
+  const matchTotal = () => {
+    if (!scan || !(amount + tax)) return;
+    const ratio = scan.total_paise / (amount + tax);
+    setLines((x) => x.map((l) => ({ ...l, amount: paiseToInput(Math.round((inputToPaise(l.amount || "0") ?? 0) * ratio)) })));
+  };
+  const readAgain = () => run(async () => {
+    const d = await api<ScanDraft>(`/inventory/purchases/scan/rescan/${scan!.scan_id}`, { body: {} });
+    const keep = pendingId;
+    fromScan(d);
+    setPendingId(keep);
+  });
   const save = () => run(async () => {
     let sid = supplierId || null;
     if (supplierId === "_new") {
@@ -376,11 +391,23 @@ function PurchasesTab({ outletId, items, suppliers, onChange, editRow, onEditUse
             {scan.thumbnail && <img src={scan.thumbnail} alt="The scanned bill" className="scan-thumb" />}
             <div className="scan-notes">
               <p><strong>Read from the photo.</strong> Check each line, then save. {scan.lines.filter((l) => !l.stock_item_id).length > 0 && <>Pick a stock item for the lines marked <em>pick one</em>; it's remembered for this supplier's next bill.</>}</p>
+              {scan.buyer_mismatch && <p className="banner warn">This bill is made out to {scan.buyer_mismatch.name || "another business"} (GSTIN {scan.buyer_mismatch.gstin}), not to any of your outlets. Save it only if it really is yours.</p>}
+              {scan.buyer_outlet && <p className="banner warn small">The GSTIN on this bill is {scan.buyer_outlet.name}'s. Switch to that outlet before saving if the stock went there.</p>}
+              {scan.pages && scan.pages > 1 ? <p className="small muted">{scan.pages} pages read as one bill.</p> : null}
               {scan.adjusted && <p className="small">{scan.adjusted.why} Bill total {formatPaise(scan.adjusted.to_paise)}.</p>}
               {scan.duplicate && <p className="banner warn">This bill looks entered already: {scan.duplicate.invoice_date}, {formatPaise(scan.duplicate.total_paise)}.</p>}
-              {scan.total_paise > 0 && Math.abs(scan.total_paise - (amount + tax)) > 100 && lines.every((l) => l.item) &&
-                <p className="banner warn">Bill total {formatPaise(scan.total_paise)}, lines add up to {formatPaise(amount + tax)}. Check quantities and GST.</p>}
-              {(scan.needs_review || scan.low_confidence) && <p className="muted small">The reader wasn't fully sure about this bill. Lines with a ⚠ need a look.</p>}
+              {scan.total_paise > 0 && Math.abs(scan.total_paise - (amount + tax)) > 100 && lines.length > 0 && (
+                <div className="banner warn">
+                  <p>Bill total {formatPaise(scan.total_paise)}, lines add up to {formatPaise(amount + tax)}. Check quantities and GST, or fix it in one go:</p>
+                  <div className="row wrap">
+                    <select className="input" value="" onChange={(e) => e.target.value && setLines((x) => x.map((l) => ({ ...l, gst: e.target.value })))} aria-label="Set GST on every line" style={{ maxWidth: 200 }}>
+                      <option value="">GST on every line…</option>{["0", "5", "12", "18", "28"].map((g) => <option key={g} value={g}>{g}%</option>)}
+                    </select>
+                    <Button variant="ghost" onClick={matchTotal}>Spread the difference over the lines</Button>
+                  </div>
+                </div>)}
+              {(scan.needs_review || scan.low_confidence) && <p className="muted small">The reader wasn't fully sure about this bill. Lines with a ⚠ need a look.{scan.review_reasons?.length ? ` ${scan.review_reasons.join(" · ")}` : ""}</p>}
+              {scan.scan_id && <button className="link" disabled={busy} onClick={readAgain}>Read the photo again</button>}{" "}
               <button className="link" onClick={() => { setScan(null); setLines([]); setInvoice(""); }}>Clear and start again</button>
             </div>
           </div>

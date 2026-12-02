@@ -16,6 +16,9 @@ export interface ScanDraft {
   adjusted: { from_paise: number; to_paise: number; why: string } | null;
   needs_review: boolean; review_reasons: string[]; low_confidence: boolean;
   duplicate?: { id: string; invoice_date: string; total_paise: number };
+  buyer_mismatch?: { gstin: string; name: string | null };   // billed to another business
+  buyer_outlet?: { id: string; name: string };                // billed to another of your outlets
+  pages?: number; purchase_id?: string | null;
   thumbnail: string | null;
 }
 
@@ -27,14 +30,16 @@ export function ScanBill({ outletId, onDraft, onBatch }: { outletId: string; onD
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<File[] | null>(null);
   const navigate = useNavigate();
   useEffect(() => { api<{ enabled: boolean }>("/inventory/purchases/scan/status").then((r) => setOn(r.enabled)).catch(() => setOn(false)); }, []);
   if (!on) return null;
-  const send = async (file: File) => {
-    setBusy(true); setError(null);
+  const send = async (file: File, more: File[] = []) => {
+    setBusy(true); setError(null); setPicked(null);
     const fd = new FormData();
     fd.append("outlet_id", outletId);
     fd.append("file", file);
+    for (const m of more) fd.append("more", m);
     try {
       const r = await api<ScanDraft & { kind?: string }>("/inventory/purchases/scan", { form: fd });
       if (r.kind === "statement") {
@@ -51,7 +56,7 @@ export function ScanBill({ outletId, onDraft, onBatch }: { outletId: string; onD
   };
   // Several bills picked at once: each is read and put in "Bills to check", to confirm one by one.
   const sendMany = async (files: File[]) => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setPicked(null);
     let ok = 0; const failed: string[] = [];
     for (let i = 0; i < files.length; i++) {
       setProgress(`Reading bill ${i + 1} of ${files.length}…`);
@@ -66,14 +71,21 @@ export function ScanBill({ outletId, onDraft, onBatch }: { outletId: string; onD
   };
   return (
     <div className="scan-bill">
-      <input ref={input} type="file" accept="image/*,application/pdf" hidden multiple={!!onBatch}
+      <input ref={input} type="file" accept="image/*,application/pdf" hidden multiple
         onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = "";
-          if (fs.length > 1 && onBatch) sendMany(fs.slice(0, 30)); else if (fs[0]) send(fs[0]); }} />
+          if (fs.length > 1) { if (onBatch) setPicked(fs.slice(0, 30)); else send(fs[0], fs.slice(1, 10)); } else if (fs[0]) send(fs[0]); }} />
+      {picked && (
+        <div className="scan-choice" role="group" aria-label="What are these photos?">
+          <span className="small">{picked.length} files picked. Are they:</span>
+          <button className="btn btn-primary" onClick={() => sendMany(picked)}>{picked.length} separate bills</button>
+          <button className="btn btn-ghost" disabled={picked.length > 10} onClick={() => send(picked[0], picked.slice(1))}>Pages of one bill</button>
+          <button className="link" onClick={() => setPicked(null)}>Cancel</button>
+        </div>)}
       <button className="btn btn-primary" disabled={busy} onClick={() => input.current?.click()}>
         <ScanLine size={17} aria-hidden />{busy ? (progress || "Reading the bill…") : onBatch ? "Scan bills" : "Scan bill"}
       </button>
       {busy && <span className="scan-busy" role="status">{progress ? "Keep this screen open" : "Usually 5–15 seconds"}</span>}
-      {!busy && onBatch && <span className="small muted">Pick several to scan them together</span>}
+      {!busy && onBatch && !picked && <span className="small muted">Pick several: separate bills, or pages of one bill</span>}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
