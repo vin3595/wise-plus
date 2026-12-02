@@ -60,6 +60,7 @@ msg="Morning check, $(date '+%a %d %b %Y %H:%M')"$'\n\n'
 if [ "$n" -gt 0 ]; then msg+="NEEDS A LOOK:"$'\n'; for x in "${bad[@]}"; do [ -n "$x" ] && msg+="- $x"$'\n'; done; msg+=$'\n'; fi
 if [ ${#dnote[@]} -gt 0 ] && [ -n "${dnote[0]}" ]; then msg+="WORTH A LOOK:"$'\n'; for x in "${dnote[@]}"; do msg+="- $x"$'\n'; done; msg+=$'\n'; fi
 if [ ${#yday[@]} -gt 0 ] && [ -n "${yday[0]}" ]; then msg+="YESTERDAY:"$'\n'; for x in "${yday[@]}"; do msg+="- $x"$'\n'; done; msg+=$'\n'; fi
-msg+="FINE: $(IFS=', '; echo "${good[*]}")"
+fine=""; for x in "${good[@]}"; do fine+="${fine:+, }$x"; done
+msg+="FINE: $fine"
 echo "$msg"
 [ "$QUIET" = "--quiet" ] || aws sns publish --region "$REGION" --topic-arn "$TOPIC" --subject "$subject" --message "$msg" >/dev/null || echo "couldn't send the email" >&2
