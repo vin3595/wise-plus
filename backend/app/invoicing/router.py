@@ -470,6 +470,10 @@ def add_payment(body: PaymentIn, auth: Auth = Depends(MANAGE), db: Session = Dep
     p = InvPayment(tenant_id=auth.tenant_id, created_by=auth.user_id, **body.model_dump())
     db.add(p)
     db.flush()
+    if p.mode in ("upi", "bank", "cheque"):    # its bank line already read? link it, so it counts once
+        from ..banking.match import claim_for
+        with db.begin_nested():
+            claim_for(db, p.amount_paise, p.paid_on, money_in=True)
     bal = S.settle(db, body.customer_id)
     return {**_pay_out(p), **bal}
 

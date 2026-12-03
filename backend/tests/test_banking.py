@@ -182,3 +182,58 @@ def test_bank_on_whatsapp(shop, monkeypatch, tmp_path):
     assert dues["balance_paise"] == 0                                 # the bill ₹2,285.72 is now paid
     r = wr.reply_rich("91" + p, "bank")
     assert "Banks" in r.text and "₹3,714.28" in r.text and r.options == []
+
+
+def test_bank_lines_already_entered_are_counted_once(client, monkeypatch):
+    """A UPI petty expense and a business customer's bank payment, then the statement (and the other order):
+    the bank line links to the record, and Tally makes one voucher, not two."""
+    from app.core.kds import business_date
+    s = setup(client)
+    tok, ck = s["tok"], s["ck"]
+    today = business_date()
+    d = lambda n: (today + timedelta(days=n)).strftime("%d/%m/%Y")  # noqa: E731
+    # 1. expense first, statement later (1 day apart)
+    r = client.post("/api/expenses", headers=h(tok), json={"outlet_id": ck, "items": [{"amount_paise": 189000, "category": "Electricity",
+                                                         "paid_from": "upi", "what": "JVVNL bill", "spent_on": str(today)}]})
+    assert r.status_code == 201, r.text
+    head = ["HDFC BANK  Statement of account  Account No : 50200092040100",
+            "Date,Narration,Chq./Ref.No.,Withdrawal Amt.,Deposit Amt.,Closing Balance"]
+    up = lambda rows: client.post("/api/banks/statements", headers=h(tok), files={"file": ("s.csv", "\n".join(head + rows).encode(), "text/csv")})  # noqa: E731
+    sm = up([f"{d(1)},UPI-JVVNL JODHPUR-jvvnl@sbi-99,a1,1890.00,,0",
+             f"{d(1)},UPI-SOME SHOP-x@ybl-1,a2,1890.00,,0"]).json()       # same amount twice: only one is the expense
+    lines = {t["ref"]: t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json()}
+    assert lines["a1"]["linked"] and lines["a1"]["note"].startswith("Already in petty expenses")
+    assert not lines["a2"]["linked"]
+    # 2. statement first (the app sorted it), expense entered afterwards: it takes the line over
+    up([f"{d(2)},UPI-AIRTEL-airtel@icici-7,a3,499.00,,0"])
+    assert client.get("/api/banks/txns?show=all", headers=h(tok)).json() and not next(
+        t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json() if t["ref"] == "a3")["linked"]
+    client.post("/api/expenses", headers=h(tok), json={"outlet_id": ck, "items": [{"amount_paise": 49900, "category": "Phone & internet",
+                                                     "paid_from": "upi", "spent_on": str(today + timedelta(days=2))}]})
+    a3 = next(t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json() if t["ref"] == "a3")
+    assert a3["linked"] and a3["status"] == "matched"
+    # Tally: the linked lines make no bank voucher; the petty voucher pays from the HDFC ledger
+    span = f"date_from={today}&date_to={today + timedelta(days=3)}"
+    bank = client.get(f"/api/accounts/tally?kind=bank&{span}", headers=h(tok)).text
+    assert "JVVNL" not in bank and "AIRTEL" not in bank          # (SOME SHOP is still to check, so not in either)
+    cash = client.get(f"/api/accounts/tally?kind=cash&{span}", headers=h(tok)).text
+    assert "1890.00" in cash and "499.00" in cash
+    # cancel the expense: its bank line counts itself again
+    exp = client.get("/api/expenses", headers=h(tok), params={"outlet_id": ck, "date_from": str(today), "date_to": str(today)}).json()
+    first = next(x for x in exp["expenses"] if x["amount_paise"] == 189000)
+    assert client.post(f"/api/expenses/{first['id']}/cancel", headers=h(tok), json={"reason": "test"}).status_code == 200
+    bank2 = client.get(f"/api/accounts/tally?kind=bank&{span}", headers=h(tok)).text
+    assert "JVVNL" in bank2 and "AIRTEL" not in bank2
+    # 3. a business customer's bank payment, then its credit on the statement
+    from app.config import get_settings
+    from app import modules as _mods
+    monkeypatch.setattr(get_settings(), "house_tenants", s["login"])
+    _mods._cache.clear()
+    c = client.post("/api/invoicing/customers", headers=h(tok), json={"name": "Sharma Caterers"}).json()
+    r = client.post("/api/invoicing/payments", headers=h(tok), json={"customer_id": c["id"], "amount_paise": 1072000,
+                                                                    "paid_on": str(today), "mode": "bank"})
+    assert r.status_code in (200, 201), r.text
+    up([f"{d(1)},NEFT CR-SHARMA CATERERS,a4,,10720.00,0"])
+    a4 = next(t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json() if t["ref"] == "a4")
+    assert a4["linked"] and a4["kind"] == "receipt" and "Sharma Caterers" in a4["note"]
+    assert "SHARMA" not in client.get(f"/api/accounts/tally?kind=bank&{span}", headers=h(tok)).text

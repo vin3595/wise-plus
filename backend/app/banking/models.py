@@ -15,13 +15,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from ..models import Base, pk, tenant_fk
 
 KINDS = ("sales", "aggregator", "supplier", "cash_deposit", "cash_withdrawal", "transfer", "expense", "drawing",
-         "salary", "rent", "tax", "loan", "charges", "refund", "capital", "other_in", "other_out")
+         "salary", "rent", "tax", "loan", "charges", "refund", "capital", "other_in", "other_out", "receipt")
 KIND_LABEL = {
     "sales": "UPI / card sales", "aggregator": "Zomato / Swiggy payout", "supplier": "Supplier payment",
     "cash_deposit": "Cash deposited", "cash_withdrawal": "Cash withdrawn", "transfer": "Between own accounts",
     "expense": "Expense", "drawing": "Owner's drawing", "salary": "Salary", "rent": "Rent", "tax": "Tax / GST",
     "loan": "Loan / EMI", "charges": "Bank charges", "refund": "Refund received", "capital": "Owner put money in",
-    "other_in": "Other money in", "other_out": "Other money out",
+    "other_in": "Other money in", "other_out": "Other money out", "receipt": "Business customer paid",
 }
 STATUSES = ("matched", "suggested", "unmatched", "ignored")
 
@@ -78,6 +78,9 @@ class BankTxn(Base):
     other_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("bank_accounts.id"))
     note: Mapped[str | None] = mapped_column(String(160))                         # "UPI sales of 14 Nov", what it matched
     matched_by: Mapped[str | None] = mapped_column(String(6))                     # auto | rule | person
+    # wise-plus: the record this line already is, so it is counted once: "petty:<id>" (a petty expense paid by
+    # UPI / bank, a regular bill) or "invpay:<id>" (a B2B customer's payment). Tally takes it from that record.
+    linked_ref: Mapped[str | None] = mapped_column(String(60), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     __table_args__ = (UniqueConstraint("bank_account_id", "fingerprint"),
                       Index("ix_bank_txns_account_date", "bank_account_id", "txn_date"),

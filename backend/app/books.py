@@ -155,6 +155,11 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
     """wise-plus: petty expenses not paid from the counter (those are cash movements already), and petty cash top-ups."""
     from .expenses.models import PettyExpense, PettyTopup
     bank = _bank_ledger(accts[0], ledgers) if len(accts) == 1 else L(ledgers, "suspense")
+    # a UPI expense matched to a bank line: that account's ledger, not the suspense one
+    from .banking.models import BankTxn
+    acct_by = {a.id: a for a in accts}
+    bank_of = {r: _bank_ledger(acct_by[a], ledgers) for r, a in db.execute(select(BankTxn.linked_ref, BankTxn.bank_account_id)
+               .where(BankTxn.linked_ref.like("petty:%"))) if a in acct_by}
     out = []
     for x in db.scalars(select(PettyExpense).where(PettyExpense.outlet_id.in_(outlets), PettyExpense.status == "ok",
                                                    PettyExpense.paid_from != "counter", PettyExpense.spent_on >= d1,
@@ -168,7 +173,8 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
         else:
             v = Voucher("Payment", x.spent_on, f"PETTY-{str(x.id)[:8]}", f"Petty expense: {what}", payee=(x.what or None))
             v.add(x.category.strip(), -x.amount_paise)
-        v.add({"petty": PETTY, "owner": L(ledgers, "capital"), "upi": bank, "sheet": L(ledgers, "cash")}.get(x.paid_from, PETTY), x.amount_paise)
+        paid = bank_of.get(f"petty:{x.id}", bank) if x.paid_from == "upi" else bank
+        v.add({"petty": PETTY, "owner": L(ledgers, "capital"), "upi": paid, "sheet": L(ledgers, "cash")}.get(x.paid_from, PETTY), x.amount_paise)
         out.append(v)
     tday = func.date(func.timezone("Asia/Kolkata", PettyTopup.created_at))
     for t in db.scalars(select(PettyTopup).where(PettyTopup.outlet_id.in_(outlets), PettyTopup.source != "counter", tday >= d1, tday <= d2)):
@@ -260,6 +266,24 @@ BANK_OUT = {"expense": None, "salary": "salary", "rent": "rent", "charges": "ban
 BANK_IN = {"aggregator": "aggregator", "capital": "capital", "refund": "refund_in", "other_in": "suspense"}
 
 
+def _still_there(db: Session, ref: str) -> bool:
+    """A linked record that was cancelled or deleted no longer covers its bank line: then the line counts itself."""
+    import uuid as _uuid
+    kind, _, rid = ref.partition(":")
+    try:
+        rid = _uuid.UUID(rid)
+    except ValueError:
+        return False
+    if kind == "petty":
+        from .expenses.models import PettyExpense
+        x = db.get(PettyExpense, rid)
+        return bool(x and x.status == "ok")
+    if kind == "invpay":
+        from .invoicing.models import InvPayment
+        return db.get(InvPayment, rid) is not None
+    return False
+
+
 def bank_vouchers(db: Session, d1: date, d2: date, ledgers: dict, accts) -> tuple[list[Voucher], dict]:
     from .banking.models import BankTxn
     by_id = {a.id: a for a in accts}
@@ -273,6 +297,9 @@ def bank_vouchers(db: Session, d1: date, d2: date, ledgers: dict, accts) -> tupl
             skipped["to_check"] += 1
             continue
         if t.status == "ignored":
+            continue
+        if t.linked_ref and _still_there(db, t.linked_ref):
+            skipped["already_entered"] = skipped.get("already_entered", 0) + 1   # its voucher comes from that record
             continue
         bank = _bank_ledger(by_id[t.bank_account_id], ledgers)
         amt = abs(t.amount_paise)

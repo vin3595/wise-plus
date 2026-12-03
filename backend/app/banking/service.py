@@ -123,7 +123,7 @@ def txn_out(t: BankTxn) -> dict:
     return {"id": str(t.id), "date": t.txn_date, "narration": t.narration, "ref": t.ref, "amount_paise": t.amount_paise,
             "balance_paise": t.balance_paise, "status": t.status, "kind": t.kind, "kind_label": KIND_LABEL.get(t.kind or "", None),
             "category": t.category, "supplier_id": str(t.supplier_id) if t.supplier_id else None, "note": t.note,
-            "matched_by": t.matched_by, "account_id": str(t.bank_account_id)}
+            "matched_by": t.matched_by, "linked": bool(t.linked_ref), "account_id": str(t.bank_account_id)}
 
 
 def set_kind(db: Session, t: BankTxn, kind: str, user_id, category: str | None = None, supplier_id=None,

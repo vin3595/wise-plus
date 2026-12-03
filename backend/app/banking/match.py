@@ -9,7 +9,7 @@ import re
 from collections import defaultdict
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import or_, func, select
 from sqlalchemy.orm import Session
 
 from ..models import Bill, CashMovement, Payment, Supplier
@@ -113,6 +113,12 @@ def match_account(db: Session, acct: BankAccount, txns: list[BankTxn], user_id=N
             setattr(t, k, v)
 
     open_ = [t for t in txns if t.status in ("unmatched", "suggested") and t.matched_by != "person"]
+    # 0. wise-plus: already entered elsewhere (a petty expense paid by UPI, a B2B customer's payment)?
+    #    Then this line IS that record: linked, so the books count it once.
+    for t in open_ + [t for t in txns if t.status == "matched" and t.matched_by in ("auto", "rule") and not t.linked_ref]:
+        if claim_line(db, t):
+            t.status, t.matched_by = "matched", "auto"
+    open_ = [t for t in open_ if not t.linked_ref]
     for t in open_:
         narr = t.narration.lower()
         direction = "in" if t.amount_paise > 0 else "out"
@@ -193,6 +199,62 @@ def match_account(db: Session, acct: BankAccount, txns: list[BankTxn], user_id=N
         if total and abs(got - total) <= max(SLACK, int(total * 0.02)):
             for t in lines:
                 done(t, "sales", note=f"UPI sales of {day:%d %b}")
+
+
+LINK_DAYS = 3     # a UPI expense entered a few days before or after it shows on the statement
+
+
+def _linked(db: Session) -> set[str]:
+    return set(db.scalars(select(BankTxn.linked_ref).where(BankTxn.linked_ref.is_not(None))).all())
+
+
+def claim_line(db: Session, t: BankTxn, taken: set[str] | None = None) -> bool:
+    """Link a bank line to the record it already is: money out = a petty expense paid by UPI / bank of the same
+    amount within 3 days; money in = a B2B customer's UPI / bank / cheque payment. Closest date wins."""
+    from ..expenses.models import PettyExpense
+    from ..invoicing.models import InvCustomer, InvPayment
+    taken = _linked(db) if taken is None else taken
+    amt = abs(t.amount_paise)
+    lo, hi = t.txn_date - timedelta(days=LAG_LINK_BEFORE), t.txn_date + timedelta(days=1)
+    if t.amount_paise < 0:
+        cands = [x for x in db.scalars(select(PettyExpense).where(PettyExpense.status == "ok", PettyExpense.paid_from == "upi",
+                 PettyExpense.amount_paise == amt, PettyExpense.spent_on >= lo, PettyExpense.spent_on <= hi)) if f"petty:{x.id}" not in taken]
+        if cands:
+            x = min(cands, key=lambda x: abs((x.spent_on - t.txn_date).days))
+            t.linked_ref, t.kind, t.category = f"petty:{x.id}", "expense", x.category
+            t.note = f"Already in petty expenses: {x.what or x.category} ({x.spent_on:%d %b})"[:160]
+            taken.add(t.linked_ref)
+            return True
+    else:
+        cands = [p for p in db.scalars(select(InvPayment).where(InvPayment.mode.in_(("upi", "bank", "cheque")), InvPayment.amount_paise == amt,
+                 InvPayment.paid_on >= lo, InvPayment.paid_on <= hi)) if f"invpay:{p.id}" not in taken]
+        if cands:
+            p = min(cands, key=lambda p: abs((p.paid_on - t.txn_date).days))
+            c = db.get(InvCustomer, p.customer_id)
+            t.linked_ref, t.kind = f"invpay:{p.id}", "receipt"
+            t.note = f"Already in B2B payments: {c.name if c else 'customer'} ({p.paid_on:%d %b})"[:160]
+            taken.add(t.linked_ref)
+            return True
+    return False
+
+
+def claim_for(db: Session, amount_paise: int, day: date, money_in: bool) -> bool:
+    """The other way round: a petty expense or customer payment entered AFTER its bank line was read and sorted
+    (by the app, not by a person) takes that line over, so it isn't counted twice."""
+    sorts = ("other_in", "refund", "receipt", "sales") if money_in else ("expense", "other_out", "rent")
+    q = select(BankTxn).where(
+        BankTxn.linked_ref.is_(None), BankTxn.amount_paise == (amount_paise if money_in else -amount_paise),
+        BankTxn.txn_date >= day - timedelta(days=1), BankTxn.txn_date <= day + timedelta(days=LINK_DAYS),
+        BankTxn.status != "ignored", or_(BankTxn.matched_by.is_(None), BankTxn.matched_by != "person"),
+        or_(BankTxn.kind.is_(None), BankTxn.kind.in_(sorts))).order_by(BankTxn.txn_date)
+    for line in db.scalars(q):
+        if claim_line(db, line):
+            line.status, line.matched_by = "matched", "auto"
+            return True
+    return False
+
+
+LAG_LINK_BEFORE = LINK_DAYS
 
 
 def link_supplier(db: Session, t: BankTxn, supplier_id, user_id, entries: list | None = None, by: str = "person") -> None:

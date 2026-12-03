@@ -137,6 +137,10 @@ def add(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, e: New) -> PettyE
         x.cash_move_id = cm.id
     db.add(x)
     db.flush()
+    if x.paid_from == "upi":              # wise-plus: its bank line already read? link it, so it counts once
+        from ..banking.match import claim_for
+        with db.begin_nested():
+            claim_for(db, x.amount_paise, x.spent_on, money_in=False)
     if item is not None and base_m:
         cost = unit_cost_k(e.amount_paise, base_m)
         st.post(db, tenant_id=tenant_id, outlet_id=e.outlet_id, item=item, qty_m=base_m, kind="purchase", ref_kind="expense",
