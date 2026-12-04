@@ -174,6 +174,10 @@ def add_txn(staff_id: uuid.UUID, body: TxnIn, auth: Auth = Depends(require(Perm.
                  created_by=auth.user_id)
     db.add(t)
     db.flush()
+    if t.method != "cash":                # its bank line already read? link it, so it counts once
+        from ..banking.match import claim_for
+        with db.begin_nested():
+            claim_for(db, t.amount_paise, t.paid_on, money_in=False)
     audit.record(db, auth.tenant_id, auth.user_id, "create", "staff_txn", t.id, J(None), J(_txn(t)))
     return _txn(t)
 

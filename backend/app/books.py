@@ -188,13 +188,21 @@ def petty_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, acct
 
 def staff_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, whole: bool) -> list[Voucher]:
     """wise-plus: cash advances and salary paid to staff (Staff & payroll, and advances on the daily sheet).
-    Paid by bank or UPI are left out: the bank line, sorted as salary, makes that voucher."""
+    Paid by bank or UPI: only once its bank line is linked to it (then from that bank, and the line itself makes
+    no voucher); until then the bank line, sorted as salary, makes it."""
     from .staff.models import StaffMember, StaffTxn
+    from .banking.models import BankAccount, BankTxn
     keep = {str(o) for o in outlets}
     people = {s.id: s for s in db.scalars(select(StaffMember))}
+    accts = {a.id: a for a in db.scalars(select(BankAccount))}
+    paid_by = {r: _bank_ledger(accts[a], ledgers) for r, a in db.execute(select(BankTxn.linked_ref, BankTxn.bank_account_id)
+               .where(BankTxn.linked_ref.like("staff:%"), BankTxn.status != "ignored")) if a in accts}
     out = []
-    for t in db.scalars(select(StaffTxn).where(StaffTxn.method == "cash", StaffTxn.paid_on >= d1, StaffTxn.paid_on <= d2)
+    for t in db.scalars(select(StaffTxn).where(StaffTxn.paid_on >= d1, StaffTxn.paid_on <= d2)
                         .order_by(StaffTxn.paid_on, StaffTxn.created_at)):
+        src = L(ledgers, "cash") if t.method == "cash" else paid_by.get(f"staff:{t.id}")
+        if src is None:
+            continue
         s = people.get(t.staff_id)
         if s is None or not (whole or (s.outlet_id and str(s.outlet_id) in keep)):
             continue
@@ -205,7 +213,7 @@ def staff_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, whol
         else:
             v = Voucher("Payment", t.paid_on, num, f"Salary {t.month} to {s.name}" + (f" · {t.note}" if t.note else ""), party=s.name)
             v.add(L(ledgers, "salary"), -t.amount_paise)
-        v.add(L(ledgers, "cash"), t.amount_paise)
+        v.add(src, t.amount_paise)
         out.append(v)
     return out
 
@@ -281,6 +289,9 @@ def _still_there(db: Session, ref: str) -> bool:
     if kind == "invpay":
         from .invoicing.models import InvPayment
         return db.get(InvPayment, rid) is not None
+    if kind == "staff":
+        from .staff.models import StaffTxn
+        return db.get(StaffTxn, rid) is not None
     return False
 
 

@@ -225,6 +225,17 @@ def claim_line(db: Session, t: BankTxn, taken: set[str] | None = None) -> bool:
             t.note = f"Already in petty expenses: {x.what or x.category} ({x.spent_on:%d %b})"[:160]
             taken.add(t.linked_ref)
             return True
+        from ..staff.models import StaffMember, StaffTxn
+        cands = [x for x in db.scalars(select(StaffTxn).where(StaffTxn.method.in_(("upi", "bank", "cheque")), StaffTxn.amount_paise == amt,
+                 StaffTxn.paid_on >= lo, StaffTxn.paid_on <= hi)) if f"staff:{x.id}" not in taken]
+        if cands:
+            x = min(cands, key=lambda x: abs((x.paid_on - t.txn_date).days))
+            sm = db.get(StaffMember, x.staff_id)
+            t.linked_ref, t.kind, t.category = f"staff:{x.id}", "salary", None
+            what = "Advance" if x.kind == "advance" else f"Salary {x.month}"
+            t.note = f"Already in Staff: {what} to {sm.name if sm else 'staff'} ({x.paid_on:%d %b})"[:160]
+            taken.add(t.linked_ref)
+            return True
     else:
         cands = [p for p in db.scalars(select(InvPayment).where(InvPayment.mode.in_(("upi", "bank", "cheque")), InvPayment.amount_paise == amt,
                  InvPayment.paid_on >= lo, InvPayment.paid_on <= hi)) if f"invpay:{p.id}" not in taken]
@@ -241,7 +252,7 @@ def claim_line(db: Session, t: BankTxn, taken: set[str] | None = None) -> bool:
 def claim_for(db: Session, amount_paise: int, day: date, money_in: bool) -> bool:
     """The other way round: a petty expense or customer payment entered AFTER its bank line was read and sorted
     (by the app, not by a person) takes that line over, so it isn't counted twice."""
-    sorts = ("other_in", "refund", "receipt", "sales") if money_in else ("expense", "other_out", "rent")
+    sorts = ("other_in", "refund", "receipt", "sales") if money_in else ("expense", "other_out", "rent", "salary")
     q = select(BankTxn).where(
         BankTxn.linked_ref.is_(None), BankTxn.amount_paise == (amount_paise if money_in else -amount_paise),
         BankTxn.txn_date >= day - timedelta(days=1), BankTxn.txn_date <= day + timedelta(days=LINK_DAYS),

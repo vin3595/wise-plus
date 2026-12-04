@@ -237,3 +237,14 @@ def test_bank_lines_already_entered_are_counted_once(client, monkeypatch):
     a4 = next(t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json() if t["ref"] == "a4")
     assert a4["linked"] and a4["kind"] == "receipt" and "Sharma Caterers" in a4["note"]
     assert "SHARMA" not in client.get(f"/api/accounts/tally?kind=bank&{span}", headers=h(tok)).text
+    # 4. an advance paid to staff by UPI: its bank line links to it; Tally books it to staff advances from HDFC, once
+    st = client.post("/api/staff", headers=h(tok), json={"name": "Ramesh Kumar", "monthly_salary_paise": 1_200_000, "outlet_id": ck}).json()
+    r = client.post(f"/api/staff/{st['id']}/txns", headers=h(tok), json={"kind": "advance", "amount_paise": 300000, "method": "upi",
+                                                                       "paid_on": str(today)})
+    assert r.status_code == 201, r.text
+    up([f"{d(1)},UPI-RAMESH K-ramesh@ybl-3,a5,3000.00,,0"])
+    a5 = next(t for t in client.get("/api/banks/txns?show=all", headers=h(tok)).json() if t["ref"] == "a5")
+    assert a5["linked"] and "Advance to Ramesh Kumar" in a5["note"]
+    assert "RAMESH" not in client.get(f"/api/accounts/tally?kind=bank&{span}", headers=h(tok)).text
+    cash = client.get(f"/api/accounts/tally?kind=all&{span}", headers=h(tok)).text
+    assert cash.count("Advance to Ramesh Kumar") == 1
