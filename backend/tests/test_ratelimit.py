@@ -59,13 +59,13 @@ def test_pin_lockout_is_per_address_and_grows(client: TestClient):
     from tests.test_stock_extras import setup
     from tests.test_api import h
     b = setup(client)
-    client.post("/api/users", headers=h(b["tok"]), json={"name": "Asha", "role": "cashier", "pin": "7415", "outlet_ids": [b["ck"]]})
+    client.post("/api/users", headers=h(b["tok"]), json={"name": "Asha", "role": "cashier", "pin": "741552", "outlet_ids": [b["ck"]]})
     bad, good = {"x-forwarded-for": f"{_ip()}, 172.18.0.3"}, {"x-forwarded-for": f"{_ip()}, 172.18.0.3"}
     pin = lambda p, hd: client.post("/api/auth/pin", headers=hd, json={"login_id": b["login"], "outlet_id": b["ck"], "pin": p})  # noqa: E731
-    codes = [pin("0000", bad).status_code for _ in range(6)]
+    codes = [pin("000052", bad).status_code for _ in range(6)]
     assert codes[:5] == [401] * 5 and codes[5] == 429
-    assert pin("7415", bad).status_code == 429                  # locked even with the right PIN
-    assert pin("7415", good).status_code == 200                 # the real counter isn't locked out
+    assert pin("741552", bad).status_code == 429                  # locked even with the right PIN
+    assert pin("741552", good).status_code == 200                 # the real counter isn't locked out
     from app.db import system_session
     from app.models import AuthThrottle
     from datetime import datetime, timezone, timedelta
@@ -73,7 +73,7 @@ def test_pin_lockout_is_per_address_and_grows(client: TestClient):
         row = next(r for r in db.query(AuthThrottle).filter(AuthThrottle.key.like(f"pin:%:{b['ck']}:%")).all() if bad["x-forwarded-for"].split(",")[0] in r.key)
         row.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
     for _ in range(5):
-        pin("0000", bad)
+        pin("000052", bad)
     with system_session() as db:
         row = next(r for r in db.query(AuthThrottle).filter(AuthThrottle.key.like(f"pin:%:{b['ck']}:%")).all() if bad["x-forwarded-for"].split(",")[0] in r.key)
         assert row.locked_until - datetime.now(timezone.utc) > timedelta(minutes=15)

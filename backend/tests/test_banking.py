@@ -40,8 +40,8 @@ def test_statement_matching_and_learning(client, monkeypatch):
     from app.core.kds import business_date
     s = setup(client)
     tok, ck, v = s["tok"], s["ck"], s["v"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7412", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "7412"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741252", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "741252"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0})
     card = _bill(client, asha, ck, v, "card")["total_paise"] + _bill(client, asha, ck, v, "card")["total_paise"]
     upi = _bill(client, asha, ck, v, "upi")["total_paise"]

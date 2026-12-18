@@ -65,7 +65,7 @@ class OtpVerify(OtpRequest):
 class PinLogin(BaseModel):
     login_id: str
     outlet_id: uuid.UUID
-    pin: str = Field(min_length=4, max_length=4)
+    pin: str = Field(min_length=4, max_length=6)
 
 
 class OtpSent(BaseModel):
@@ -270,6 +270,7 @@ class UserOut(ORM):
     phone: str | None
     is_active: bool
     has_pin: bool = False
+    old_pin: bool = False      # wise-plus: still on a 4-digit PIN: change it to 6 digits
     is_screen: bool = False
     outlet_ids: list[uuid.UUID] = []
 
@@ -554,7 +555,7 @@ class AddItems(BaseModel):
 
 class CancelIn(BaseModel):
     reason: str = Field(min_length=3, max_length=200)
-    manager_pin: str | None = Field(default=None, min_length=4, max_length=4)  # not needed for owners/managers
+    manager_pin: str | None = Field(default=None, min_length=4, max_length=6)  # not needed for owners/managers
 
 
 class StatusChange(BaseModel):
@@ -737,7 +738,7 @@ class BillCreate(BillPreviewIn):
     id: uuid.UUID | None = None         # device-generated for safe retries
     customer: CustomerIn = CustomerIn()
     payments: list[PaymentLineIn] = Field(default_factory=list, max_length=4)   # may be empty when it was all paid online
-    manager_pin: str | None = Field(default=None, min_length=4, max_length=4)
+    manager_pin: str | None = Field(default=None, min_length=4, max_length=6)
 
 
 class BillLineOut(ORM):
@@ -830,7 +831,7 @@ class BillFix(BaseModel):
 class BillEditBatch(BaseModel):
     """Corrections to one or many bills, saved together: all of them or none."""
     reason: str = Field(min_length=3, max_length=200)
-    manager_pin: str | None = Field(default=None, min_length=4, max_length=4)
+    manager_pin: str | None = Field(default=None, min_length=4, max_length=6)
     bills: list[BillFix] = Field(min_length=1, max_length=50)
     dry_run: bool = False
 

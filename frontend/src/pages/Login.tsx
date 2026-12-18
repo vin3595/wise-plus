@@ -111,17 +111,19 @@ function PinLogin() {
 
   function press(d: string) {
     if (busy) return;
-    const next = (pin + d).slice(0, 4);
+    const next = (pin + d).slice(0, 6);
     setPin(next);
-    if (next.length === 4) {
-      run(async () => {
-        try {
-          await signedIn(await api<TokenOut>("/auth/pin", { body: { login_id: loginId, outlet_id: deviceOutletId, pin: next } }));
-        } finally {
-          setPin("");
-        }
-      });
-    }
+    if (next.length === 6) go(next);   // 6 digits: signs in at once. An old 4-digit PIN: tap OK.
+  }
+  function go(p: string) {
+    if (busy || p.length < 4) return;
+    run(async () => {
+      try {
+        await signedIn(await api<TokenOut>("/auth/pin", { body: { login_id: loginId, outlet_id: deviceOutletId, pin: p } }));
+      } finally {
+        setPin("");
+      }
+    });
   }
 
   if (!deviceOutletId) {
@@ -145,8 +147,8 @@ function PinLogin() {
       <p className="muted center">
         {outletName || "Outlet"} · <button className="link" onClick={() => setDeviceOutlet(null)}>change</button>
       </p>
-      <div className="pin-dots" aria-label={`${pin.length} of 4 digits entered`}>
-        {[0, 1, 2, 3].map((i) => <span key={i} className={i < pin.length ? "on" : ""} />)}
+      <div className="pin-dots" aria-label={`${pin.length} of 6 digits entered`}>
+        {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={i < pin.length ? "on" : ""} />)}
       </div>
       <ErrorText error={error} />
       <div className="pin-pad">
@@ -155,6 +157,7 @@ function PinLogin() {
         <button onClick={() => press(keys[9])}>{keys[9]}</button>
         <button onClick={() => setPin(pin.slice(0, -1))} aria-label="Delete">⌫</button>
       </div>
+      {pin.length === 4 && <button className="btn btn-block" onClick={() => go(pin)}>OK (old 4-digit PIN)</button>}
     </div>
   );
 }

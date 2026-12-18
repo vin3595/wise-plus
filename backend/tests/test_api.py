@@ -91,17 +91,17 @@ def test_full_phase1_flow(client):
     assert r.status_code == 200
 
     # Staff with PIN, PIN login on outlet device.
-    r = client.post("/api/users", json={"name": "Ramesh", "role": "cashier", "pin": "4821", "outlet_ids": [outlet_id]},
+    r = client.post("/api/users", json={"name": "Ramesh", "role": "cashier", "pin": "482152", "outlet_ids": [outlet_id]},
                     headers=h(tok))
     assert r.status_code == 201, r.text
     assert r.json()["has_pin"] is True
-    r = client.post("/api/users", json={"name": "Suresh", "role": "captain", "pin": "4821", "outlet_ids": [outlet_id]},
+    r = client.post("/api/users", json={"name": "Suresh", "role": "captain", "pin": "482152", "outlet_ids": [outlet_id]},
                     headers=h(tok))
     assert r.status_code == 409  # PIN clash
     for _ in range(2):
         assert client.post("/api/auth/pin", json={"login_id": "shakewallah", "outlet_id": outlet_id,
-                                                  "pin": "9999"}).status_code == 401
-    r = client.post("/api/auth/pin", json={"login_id": "shakewallah", "outlet_id": outlet_id, "pin": "4821"})
+                                                  "pin": "999952"}).status_code == 401
+    r = client.post("/api/auth/pin", json={"login_id": "shakewallah", "outlet_id": outlet_id, "pin": "482152"})
     assert r.status_code == 200, r.text
     cashier_tok = r.json()["token"]
     assert r.json()["outlet_id"] == outlet_id
@@ -144,7 +144,7 @@ def test_full_phase1_flow(client):
     assert client.get(f"/api/menu/outlets/{outlet_id}", headers=h(other["token"])).status_code == 404
 
     # Unknown outlet id for PIN login.
-    r = client.post("/api/auth/pin", json={"login_id": "pizzaplace", "outlet_id": str(uuid.uuid4()), "pin": "4821"})
+    r = client.post("/api/auth/pin", json={"login_id": "pizzaplace", "outlet_id": str(uuid.uuid4()), "pin": "482152"})
     assert r.status_code == 404
 
 
@@ -191,10 +191,10 @@ def test_orders_kot_split_kds_and_display(client):
     assert [o["token_no"] for o in disp["preparing"]] == [1] and disp["ready"] == []
 
     # Kitchen staff on PIN move tickets along; cashier can't.
-    client.post("/api/users", headers=h(tok), json={"name": "Chef", "role": "kitchen", "pin": "5821", "outlet_ids": [oid]})
-    chef = client.post("/api/auth/pin", json={"login_id": "kdstest", "outlet_id": oid, "pin": "5821"}).json()["token"]
-    client.post("/api/users", headers=h(tok), json={"name": "Cash", "role": "cashier", "pin": "6821", "outlet_ids": [oid]})
-    cashier = client.post("/api/auth/pin", json={"login_id": "kdstest", "outlet_id": oid, "pin": "6821"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Chef", "role": "kitchen", "pin": "582152", "outlet_ids": [oid]})
+    chef = client.post("/api/auth/pin", json={"login_id": "kdstest", "outlet_id": oid, "pin": "582152"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Cash", "role": "cashier", "pin": "682152", "outlet_ids": [oid]})
+    cashier = client.post("/api/auth/pin", json={"login_id": "kdstest", "outlet_id": oid, "pin": "682152"}).json()["token"]
     assert client.post(f"/api/kds/kots/{shake_kot}/status", json={"status": "ready"}, headers=h(cashier)).status_code == 403
     assert client.post(f"/api/kds/kots/{shake_kot}/status", json={"status": "served"}, headers=h(chef)).status_code == 409
     assert client.post(f"/api/kds/kots/{shake_kot}/status", json={"status": "preparing"}, headers=h(chef)).json()["status"] == "preparing"
@@ -247,13 +247,13 @@ def test_billing_shifts_concurrency_and_qr(client):
         "tax_group_id": client.get("/api/menu/tax-groups", headers=h(tok)).json()[0]["id"],
         "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
 
-    for name, pin, role in (("Asha", "7311", "cashier"), ("Bina", "7322", "cashier"), ("Mgr", "7399", "manager")):
+    for name, pin, role in (("Asha", "731152", "cashier"), ("Bina", "732252", "cashier"), ("Mgr", "739952", "manager")):
         body = {"name": name, "role": role, "pin": pin, "outlet_ids": [oid]}
         if role == "manager":
             body["phone"] = "9829000099"
         assert client.post("/api/users", headers=h(tok), json=body).status_code == 201
-    asha = client.post("/api/auth/pin", json={"login_id": "billtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
-    bina = client.post("/api/auth/pin", json={"login_id": "billtest", "outlet_id": oid, "pin": "7322"}).json()["token"]
+    asha = client.post("/api/auth/pin", json={"login_id": "billtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
+    bina = client.post("/api/auth/pin", json={"login_id": "billtest", "outlet_id": oid, "pin": "732252"}).json()["token"]
 
     # Two cashiers, each with their own shift.
     for who in (asha, bina):
@@ -288,16 +288,16 @@ def test_billing_shifts_concurrency_and_qr(client):
                        headers=h(asha)).json()["needs_approval"]
     body = {"order_id": o3["id"], "discount": disc, "customer": {"declined": True}, "payments": pay(25000)}
     assert client.post("/api/bills", json=body, headers=h(asha)).status_code == 403
-    assert client.post("/api/bills", json={**body, "manager_pin": "1357"}, headers=h(asha)).status_code == 403
-    r = client.post("/api/bills", json={**body, "manager_pin": "7399"}, headers=h(asha))
+    assert client.post("/api/bills", json={**body, "manager_pin": "135752"}, headers=h(asha)).status_code == 403
+    r = client.post("/api/bills", json={**body, "manager_pin": "739952"}, headers=h(asha))
     assert r.status_code == 201, r.text
     b3 = r.json()
     assert b3["discount_paise"] == 5960 and b3["total_paise"] == 25000
 
     # Cancel needs reason + manager PIN; the number stays, the order can be billed again.
-    assert client.post(f"/api/bills/{b3['id']}/cancel", json={"reason": "Wrong item", "manager_pin": "7311"},
+    assert client.post(f"/api/bills/{b3['id']}/cancel", json={"reason": "Wrong item", "manager_pin": "731152"},
                        headers=h(asha)).status_code == 403
-    r = client.post(f"/api/bills/{b3['id']}/cancel", json={"reason": "Wrong item", "manager_pin": "7399"}, headers=h(asha))
+    r = client.post(f"/api/bills/{b3['id']}/cancel", json={"reason": "Wrong item", "manager_pin": "739952"}, headers=h(asha))
     assert r.json()["status"] == "cancelled"
     rebill = client.post("/api/bills", headers=h(asha), json={
         "order_id": o3["id"], "customer": {"declined": True}, "payments": pay(31300)}).json()
@@ -435,10 +435,10 @@ def test_bill_corrections_batch(client):
         "brand_id": brand_id, "category_id": cat, "name": name, "tax_group_id": tg,
         "variants": [{"name": "300 ML", "price_paise": p}]}).json()["variants"][0]["id"]
     oreo, kitkat = mk("Oreo Shake", 14900), mk("KitKat Shake", 15900)
-    for name, pin, role in (("Asha", "7311", "cashier"), ("Mgr", "7399", "manager")):
+    for name, pin, role in (("Asha", "731152", "cashier"), ("Mgr", "739952", "manager")):
         body = {"name": name, "role": role, "pin": pin, "outlet_ids": [oid], **({"phone": "9829000098"} if role == "manager" else {})}
         assert client.post("/api/users", headers=h(tok), json=body).status_code == 201
-    asha = client.post("/api/auth/pin", json={"login_id": "fixtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    asha = client.post("/api/auth/pin", json={"login_id": "fixtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", json={"outlet_id": oid, "opening_cash_paise": 0}, headers=h(asha))
 
     def bill(qty):
@@ -467,12 +467,12 @@ def test_bill_corrections_batch(client):
     assert client.get(f"/api/bills/{b1['id']}", headers=h(asha)).json()["total_paise"] == b1["total_paise"]
 
     # One bad bill in the batch: nothing saved, the bad one is named.
-    bad = {**batch, "manager_pin": "7399", "bills": batch["bills"] + [fix(b3, revision=99, customer={"declined": True})]}
+    bad = {**batch, "manager_pin": "739952", "bills": batch["bills"] + [fix(b3, revision=99, customer={"declined": True})]}
     res = client.post(url, headers=h(asha), json=bad).json()
     assert not res["saved"] and [r["ok"] for r in res["results"]] == [True, True, False]
     assert client.get(f"/api/bills/{b2['id']}", headers=h(asha)).json()["payments"][0]["mode"] == "cash"
 
-    res = client.post(url, headers=h(asha), json={**batch, "manager_pin": "7399"}).json()
+    res = client.post(url, headers=h(asha), json={**batch, "manager_pin": "739952"}).json()
     assert res["saved"]
     n1 = client.get(f"/api/bills/{b1['id']}", headers=h(asha)).json()
     assert n1["invoice_no"] == b1["invoice_no"] and n1["revision"] == 2 and n1["total_paise"] == 32300
@@ -560,8 +560,8 @@ def test_cash_carry_forward_blind_count_and_alerts(client):
     tok = t["token"]
     brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
     oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "PT"}).json()["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "cashtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "cashtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.put("/api/tenant/sms", headers=h(tok), json={"enabled": True, "provider": "log"})
 
     # Day 1: opens with 2 x 500 + 5 x 10 = 1050; the cashier never sees the expected amount.
@@ -598,8 +598,8 @@ def test_offline_counter_series_and_sync(client):
     oreo = client.post("/api/menu/items", headers=h(tok), json={
         "brand_id": brand_id, "category_id": cat, "name": "Oreo Shake", "tax_group_id": tg["id"],
         "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "offtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "offtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     me = client.get("/api/tenant/me", headers=h(asha)).json()["user"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
 
@@ -662,8 +662,8 @@ def test_inventory_recipes_purchases_sales_counts(client):
     # 250 ml at ₹60/l = 15 + 3 biscuits at ₹3 = 9 + cup ₹4 = ₹28
     assert cost[small]["cost_paise"] == 2800 and cost[small]["margin_bp"] > 7000
 
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "invtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "invtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": small, "qty": 2}]}).json()
     total = client.post("/api/bills/preview", headers=h(asha), json={"order_id": o["id"]}).json()["total_paise"]
@@ -674,8 +674,8 @@ def test_inventory_recipes_purchases_sales_counts(client):
     # Staff see no quantities or costs; cancelling the bill puts the stock back.
     staff = client.get("/api/inventory/stock", headers=h(asha), params={"outlet_id": oid}).json()
     assert "value_paise" not in staff and "qty_m" not in staff["items"][0]
-    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "7399", "phone": "9829000067", "outlet_ids": [oid]})
-    assert client.post(f"/api/bills/{bill['id']}/cancel", headers=h(asha), json={"reason": "Customer left", "manager_pin": "7399"}).status_code == 200
+    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "739952", "phone": "9829000067", "outlet_ids": [oid]})
+    assert client.post(f"/api/bills/{bill['id']}/cancel", headers=h(asha), json={"reason": "Customer left", "manager_pin": "739952"}).status_code == 200
     stock = {r["name"]: r for r in client.get("/api/inventory/stock", headers=h(tok), params={"outlet_id": oid}).json()["items"]}
     assert stock["Milk"]["qty_m"] == 12_000_000
     # Blind count by the cashier: 11.5 l milk counted; the owner sees 500 ml short worth ₹30.
@@ -730,8 +730,8 @@ def test_prep_items_batch_and_made_fresh(client):
     assert [x["id"] for x in client.get("/api/inventory/lots", headers=h(tok), params={"outlet_id": oid}).json()] == [lot["id"]]
     adj = client.post(f"/api/inventory/lots/{lot['id']}/adjust", headers=h(tok), json={"left_m": 0, "note": "used up"}).json()
     assert adj["left_m"] == 0 and client.get("/api/inventory/lots", headers=h(tok), params={"outlet_id": oid}).json() == []
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "preptest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "preptest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     def sell():
         o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()
@@ -761,9 +761,9 @@ def _v1_setup(client, login):
     mk = lambda n, p: client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": n,  # noqa: E731
                                   "variants": [{"name": "Regular", "price_paise": p}]}).json()["variants"][0]["id"]
     v1, v2 = mk("Oreo Shake", 15000), mk("Mango Shake", 13000)
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [out["id"]]})
-    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "7399", "phone": "9829011111", "outlet_ids": [out["id"]]})
-    asha = client.post("/api/auth/pin", json={"login_id": login, "outlet_id": out["id"], "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [out["id"]]})
+    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "739952", "phone": "9829011111", "outlet_ids": [out["id"]]})
+    asha = client.post("/api/auth/pin", json={"login_id": login, "outlet_id": out["id"], "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": out["id"], "opening_cash_paise": 0})
     return tok, asha, out, v1, v2
 
@@ -824,7 +824,7 @@ def test_training_outlet(client):
     assert tr["is_training"] and tr["code"].startswith("TR") and tr["training_of"] == out["id"]
     assert client.post(f"/api/tenant/outlets/{out['id']}/training", headers=h(tok)).json()["id"] == tr["id"]   # same copy
     # Asha can sign in to it (she works at the real outlet); bills say training and use their own series.
-    trk = client.post("/api/auth/pin", json={"login_id": "training", "outlet_id": tr["id"], "pin": "7311"}).json()["token"]
+    trk = client.post("/api/auth/pin", json={"login_id": "training", "outlet_id": tr["id"], "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(trk), json={"outlet_id": tr["id"], "opening_cash_paise": 0})
     o = client.post("/api/orders", headers=h(trk), json={"outlet_id": tr["id"], "order_type": "takeaway", "items": [{"variant_id": v1}]}).json()
     b = _bill(client, trk, o["id"], {"customer": {"phone": "9829099999"}}).json()
@@ -851,10 +851,10 @@ def test_owner_alerts(client):
     oid = out["id"]
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v1}]}).json()
     b = _bill(client, asha, o["id"]).json()
-    client.post(f"/api/bills/{b['id']}/cancel", headers=h(asha), json={"reason": "Wrong item", "manager_pin": "7399"})
+    client.post(f"/api/bills/{b['id']}/cancel", headers=h(asha), json={"reason": "Wrong item", "manager_pin": "739952"})
     o2 = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v2}]}).json()
     pv = client.post("/api/bills/preview", headers=h(asha), json={"order_id": o2["id"], "discount": {"kind": "percent", "value": 3000}}).json()
-    client.post("/api/bills", headers=h(asha), json={"order_id": o2["id"], "customer": {"declined": True}, "manager_pin": "7399",
+    client.post("/api/bills", headers=h(asha), json={"order_id": o2["id"], "customer": {"declined": True}, "manager_pin": "739952",
                 "discount": {"kind": "percent", "value": 3000, "reason": "Friend of owner"}, "payments": [{"mode": "cash", "amount_paise": pv["total_paise"]}]})
     al = client.get("/api/alerts", headers=h(tok)).json()
     kinds = sorted(a["kind"] for a in al["alerts"])
@@ -875,8 +875,8 @@ def test_day_close_checklist_and_lock(client):
     cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
     v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Oreo Shake",
                     "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "daytest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "daytest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     shift = client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0}).json()
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()
     st = client.get(f"/api/day-close/{oid}", headers=h(tok)).json()
@@ -908,8 +908,8 @@ def test_upi_auto_confirm_test_mode_and_webhook(client):
     cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
     v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Oreo Shake",
                     "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "upitest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "upitest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     order = lambda: client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()  # noqa: E731
     o = order()
@@ -1015,8 +1015,8 @@ def test_upi_paytm_dynamic_qr(client, monkeypatch):
     cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
     v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Oreo Shake",
                     "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "paytmtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "paytmtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     order = lambda: client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()  # noqa: E731
     base = {"enabled": True, "provider": "paytm", "paytm_mid": "SHAKE123", "print_qr": True, "qr_minutes": 30}
@@ -1117,8 +1117,8 @@ def test_customer_screen_ads(client):
     assert client.post("/api/tenant/ads", headers=h(tok), files={"file": ("b.png", png, "image/png")}, data={"seconds": "1"}).status_code == 422
     assert [x["id"] for x in client.get(f"/api/outlets/{o1}/ads", headers=h(tok)).json()] == [a1["id"]]
     assert [x["id"] for x in client.get(f"/api/outlets/{o2}/ads", headers=h(tok)).json()] == [a1["id"], a2["id"]]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [o1]})
-    asha = client.post("/api/auth/pin", json={"login_id": "adstest", "outlet_id": o1, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [o1]})
+    asha = client.post("/api/auth/pin", json={"login_id": "adstest", "outlet_id": o1, "pin": "731152"}).json()["token"]
     assert client.get(f"/api/outlets/{o1}/ads", headers=h(asha)).status_code == 200
     assert client.get("/api/tenant/ads", headers=h(asha)).status_code == 403
     off = client.put(f"/api/tenant/ads/{a1['id']}", headers=h(tok), json={"title": "Mango", "seconds": 6, "sort": 1, "is_active": False}).json()
@@ -1137,8 +1137,8 @@ def test_loyalty_points_stamps_and_cancel(client):
                     "variants": [{"name": "1000 ML", "price_paise": 40000}]}).json()["variants"][0]["id"]
     client.put("/api/tenant/loyalty", headers=h(tok), json={"mode": "both", "earn_bp": 500, "min_bill_paise": 0, "redeem_min_paise": 5000,
                "max_redeem_bp": 5000, "expiry_days": 180, "stamp_min_paise": 10000, "stamps_needed": 3, "reward_paise": 15000, "reward_label": "Free shake"})
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "loytest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "loytest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
 
     def sell(loyalty=None):
@@ -1159,8 +1159,8 @@ def test_loyalty_points_stamps_and_cancel(client):
     # Too many points is refused; cancelling the redeeming bill gives everything back.
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()
     assert client.post("/api/bills/preview", headers=h(asha), json={"order_id": o["id"], "loyalty": {"points_paise": 50000, "phone": "9876543210"}}).status_code == 422
-    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "7399", "phone": "9829000100", "outlet_ids": [oid]})
-    assert client.post(f"/api/bills/{used['id']}/cancel", headers=h(asha), json={"reason": "Wrong customer", "manager_pin": "7399"}).status_code == 200
+    client.post("/api/users", headers=h(tok), json={"name": "Mgr", "role": "manager", "pin": "739952", "phone": "9829000100", "outlet_ids": [oid]})
+    assert client.post(f"/api/bills/{used['id']}/cancel", headers=h(asha), json={"reason": "Wrong customer", "manager_pin": "739952"}).status_code == 200
     info = client.get("/api/loyalty/customer", headers=h(asha), params={"phone": "9876543210"}).json()
     assert info["points_paise"] == 6000 and info["stamps"] == 3
     custs = client.get("/api/loyalty/customers", headers=h(tok)).json()
@@ -1179,8 +1179,8 @@ def test_accounts_tally_and_excel(client):
     tg = client.get("/api/menu/tax-groups", headers=h(tok)).json()[0]["id"]
     v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Oreo Shake", "tax_group_id": tg,
                     "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "acctest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "acctest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     for mode in ("cash", "upi"):
         o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v, "qty": 2}]}).json()
@@ -1219,10 +1219,10 @@ def test_drawers_keep_cashiers_cash_apart(client):
     tok = t["token"]
     brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
     oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "PT"}).json()["id"]
-    for name, pin in (("Asha", "7311"), ("Bina", "7322")):
+    for name, pin in (("Asha", "731152"), ("Bina", "732252")):
         client.post("/api/users", headers=h(tok), json={"name": name, "role": "cashier", "pin": pin, "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "drawtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
-    bina = client.post("/api/auth/pin", json={"login_id": "drawtest", "outlet_id": oid, "pin": "7322"}).json()["token"]
+    asha = client.post("/api/auth/pin", json={"login_id": "drawtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
+    bina = client.post("/api/auth/pin", json={"login_id": "drawtest", "outlet_id": oid, "pin": "732252"}).json()["token"]
     a1 = client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 100000}).json()
     b1 = client.post("/api/shifts", headers=h(bina), json={"outlet_id": oid, "opening_cash_paise": 50000}).json()
     assert a1["drawer_name"] == "Drawer 1" and b1["drawer_name"] == "Drawer 2"
@@ -1246,8 +1246,8 @@ def test_owner_chooses_who_can_do_what(client):
     tok = t["token"]
     brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
     oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Paota", "code": "PT"}).json()["id"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "roletest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "roletest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     assert "reports.view" not in client.get("/api/tenant/me", headers=h(asha)).json()["permissions"]
     assert client.get("/api/reports/list", headers=h(asha)).status_code == 403
     view = client.get("/api/tenant/roles", headers=h(tok)).json()
@@ -1275,8 +1275,8 @@ def test_card_machine_push_test_mode(client):
                     "variants": [{"name": "300 ML", "price_paise": 14900}]}).json()["variants"][0]["id"]
     client.put("/api/tenant/payments", headers=h(tok), json={"enabled": False, "provider": "test", "pos_enabled": True, "pos_provider": "test"})
     term = client.post(f"/api/outlets/{oid}/card-terminals", headers=h(tok), json={"name": "Counter 1", "device_id": "1490012345|ezetap_android"}).json()
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [oid]})
-    asha = client.post("/api/auth/pin", json={"login_id": "cardtest", "outlet_id": oid, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [oid]})
+    asha = client.post("/api/auth/pin", json={"login_id": "cardtest", "outlet_id": oid, "pin": "731152"}).json()["token"]
     assert client.get("/api/upi/enabled", headers=h(asha)).json()["card_enabled"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": oid, "opening_cash_paise": 0})
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()

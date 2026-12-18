@@ -119,8 +119,8 @@ def test_menu_profit_trends_and_nightly(client, monkeypatch):
 
     s = setup(client)
     tok, ck, v = s["tok"], s["ck"], s["v"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "7311"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "731152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0})
     o = client.post("/api/orders", headers=h(asha), json={"outlet_id": ck, "order_type": "takeaway", "items": [{"variant_id": v, "qty": 3}]}).json()
     total = client.post("/api/bills/preview", headers=h(asha), json={"order_id": o["id"]}).json()["total_paise"]

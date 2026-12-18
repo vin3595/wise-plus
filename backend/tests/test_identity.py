@@ -72,17 +72,17 @@ def test_pin_hash_roundtrip():
     assert hash_secret("4821") != h  # salted
 
 
-@pytest.mark.parametrize("pin", ["1111", "1234", "12", "abcd", "12345"])
+@pytest.mark.parametrize("pin", ["111111", "123456", "654321", "121212", "12", "abcd", "12345", "4821"])
 def test_weak_pins_rejected(pin):
     with pytest.raises(ValueError):
         validate_pin(pin)
 
 
 def test_pin_lookup_is_tenant_scoped():
-    a = pin_lookup_key("4821", "tenant-a", SECRET)
-    assert a == pin_lookup_key("4821", "tenant-a", SECRET)
-    assert a != pin_lookup_key("4821", "tenant-b", SECRET)
-    assert a != pin_lookup_key("4821", "tenant-a", "other-secret-32-bytes-long-xxxxxxxxx")
+    a = pin_lookup_key("482152", "tenant-a", SECRET)
+    assert a == pin_lookup_key("482152", "tenant-a", SECRET)
+    assert a != pin_lookup_key("482152", "tenant-b", SECRET)
+    assert a != pin_lookup_key("482152", "tenant-a", "other-secret-32-bytes-long-xxxxxxxxx")
 
 
 def test_otp():

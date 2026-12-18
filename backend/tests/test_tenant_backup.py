@@ -20,8 +20,8 @@ def test_backup_and_restore_one_business(client, tmp_path, monkeypatch):
     a = setup(client)
     b = setup(client)                                   # someone else
     tok, ck, v = a["tok"], a["ck"], a["v"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7415", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": a["login"], "outlet_id": ck, "pin": "7415"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741552", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": a["login"], "outlet_id": ck, "pin": "741552"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0})
     bill = _bill(client, asha, ck, v, "upi")
     from app.models import Tenant
@@ -59,7 +59,7 @@ def test_backup_and_restore_one_business(client, tmp_path, monkeypatch):
     assert client.get("/api/inventory/suppliers", headers=h(tok)).json()[0]["name"] == sup["name"]
     assert (tmp_path / "scans" / str(tid) / "bill1.jpg").read_bytes() == b"photo"
     assert client.get("/api/inventory/suppliers", headers=h(b["tok"])).json() == other_before       # untouched
-    assert client.post("/api/auth/pin", json={"login_id": a["login"], "outlet_id": ck, "pin": "7415"}).status_code == 200
+    assert client.post("/api/auth/pin", json={"login_id": a["login"], "outlet_id": ck, "pin": "741552"}).status_code == 200
 
 
 def test_private_files_not_public(client, tmp_path, monkeypatch):

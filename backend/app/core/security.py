@@ -35,10 +35,15 @@ def verify_secret(value: str, stored: str | None) -> bool:
     return hmac.compare_digest(digest, expected)
 
 
+PIN_LEN = 6   # wise-plus: every new PIN is 6 digits. Old 4-digit PINs still sign in until they are changed.
+
+
 def validate_pin(pin: str) -> str:
-    if not (pin.isdigit() and len(pin) == 4):
-        raise ValueError("PIN must be exactly 4 digits")
-    if len(set(pin)) == 1 or pin in {"1234", "4321", "0123", "9876"}:
+    """A new PIN: 6 digits, not an easy pattern."""
+    if not (pin.isdigit() and len(pin) == PIN_LEN):
+        raise ValueError("PIN must be 6 digits")
+    steps = {int(b) - int(a) for a, b in zip(pin, pin[1:])}
+    if len(set(pin)) == 1 or steps in ({1}, {-1}) or pin in {"121212", "112233", "123123", "102030"}:
         raise ValueError("PIN is too easy to guess")
     return pin
 

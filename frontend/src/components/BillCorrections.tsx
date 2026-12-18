@@ -142,7 +142,7 @@ export default function BillCorrections({ bills, outletId, isManager, onClose, o
         </div>
         <Input className="input fix-reason" placeholder="Reason, e.g. Wrong items punched at rush hour" value={reason} onChange={(e) => setReason(e.target.value)} />
         {needsPin && <PinPad value={pin} onChange={setPin} />}
-        <Button disabled={busy || !fixes.length || reason.trim().length < 3 || bad.length > 0 || (needsPin && pin.length !== 4)} onClick={saveAll}>
+        <Button disabled={busy || !fixes.length || reason.trim().length < 3 || bad.length > 0 || (needsPin && pin.length < 4)} onClick={saveAll}>
           {busy ? "Saving…" : `Save all (${fixes.length})`}
         </Button>
         <ErrorText error={error} />

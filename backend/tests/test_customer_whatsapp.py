@@ -33,8 +33,8 @@ def test_bill_and_feedback(client, monkeypatch):
     r = client.patch(f"/api/tenant/outlets/{ck}", headers=h(tok), json=body)
     assert r.status_code == 200 and r.json()["wa_bills"] is True, r.text
 
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7411", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": st["login"], "outlet_id": ck, "pin": "7411"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741152", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": st["login"], "outlet_id": ck, "pin": "741152"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0})
     cust = "98" + str(uuid.uuid4().int)[:8]
 

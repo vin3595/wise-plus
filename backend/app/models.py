@@ -12,6 +12,7 @@ from datetime import date, datetime
 
 from .core.secretbox import EncryptedText
 from sqlalchemy import (
+    SmallInteger,
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -144,6 +145,7 @@ class User(Base, Timestamps):
     phone: Mapped[str | None] = mapped_column(String(15))
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     pin_hash: Mapped[str | None] = mapped_column(String(200))
+    pin_len: Mapped[int | None] = mapped_column(SmallInteger)   # wise-plus: 4 = old PIN, change it to 6 digits
     # HMAC(server secret, tenant:pin) - lets PIN login find the user without scanning every hash.
     pin_lookup: Mapped[str | None] = mapped_column(String(64))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

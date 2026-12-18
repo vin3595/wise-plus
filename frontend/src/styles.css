@@ -100,6 +100,7 @@ select.input { cursor: pointer; }
 .banner.warn { background: #fff6e5; border-color: #f5d08a; }
 .badge { font-size: 0.72rem; font-weight: 700; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 0.08rem 0.5rem; margin-left: 0.35rem; white-space: nowrap; }
 .badge.addon { background: #fde7ee; color: #a3194b; border-color: #f7c3d4; }
+.badge.warn { background: #fff4e0; color: #8a5200; border-color: #f3d39a; }
 .badge.qr { background: #e5eeff; color: #1e4fae; border-color: #c4d6fb; }
 .badge.kiosk { background: #efe9ff; color: #5932b8; border-color: #d9ccfb; }
 .dev-note { background: #fff4cc; padding: 0.45rem 0.65rem; border-radius: var(--r-s); font-size: 0.88rem; }

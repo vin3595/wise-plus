@@ -28,6 +28,7 @@ def user_out(db: Session, user: User) -> UserOut:
     outlet_ids = list(db.scalars(select(UserOutlet.outlet_id).where(UserOutlet.user_id == user.id)))
     out = UserOut.model_validate(user)
     out.has_pin = bool(user.pin_hash)
+    out.old_pin = bool(user.pin_hash) and user.pin_len != 6
     out.outlet_ids = outlet_ids
     return out
 

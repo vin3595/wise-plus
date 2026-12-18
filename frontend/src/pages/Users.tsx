@@ -39,7 +39,7 @@ export default function Users() {
         <h1>Staff</h1>
         {!editing && <Button onClick={() => setEditing({ id: null, form: { name: "", role: "cashier", email: "", phone: "", outlet_ids: outlets.slice(0, 1).map((o) => o.id), pin: "", is_active: true } })}>Add person</Button>}
       </div>
-      <p className="muted">Owners and managers sign in with their email or mobile. Cashiers, captains and kitchen staff use a 4-digit PIN on the outlet's device.</p>
+      <p className="muted">Owners and managers sign in with their email or mobile. Cashiers, captains and kitchen staff use a 6-digit PIN on the outlet's device.</p>
 
       {editing && f && (
         <Card title={editing.id ? "Edit person" : "New person"}>
@@ -61,8 +61,8 @@ export default function Users() {
               <Field label="Mobile"><Input inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
               <Field label="Email"><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
               {!editing.id && !OTP_ROLES.includes(f.role) && (
-                <Field label="4-digit PIN" hint="Each person needs a different PIN">
-                  <Input inputMode="numeric" maxLength={4} value={f.pin} onChange={(e) => set("pin", e.target.value.replace(/\D/g, ""))} required />
+                <Field label="6-digit PIN" hint="Each person needs a different PIN. Avoid 123456, 111111 and the like.">
+                  <Input type="password" autoComplete="new-password" inputMode="numeric" maxLength={6} value={f.pin} onChange={(e) => set("pin", e.target.value.replace(/\D/g, ""))} required />
                 </Field>
               )}
             </div>
@@ -101,6 +101,7 @@ export default function Users() {
                 <td className="actions">
                   <button className="link" onClick={() => setEditing({ id: u.id, form: { name: u.name, role: u.role, email: u.email || "", phone: u.phone || "", outlet_ids: u.outlet_ids, pin: "", is_active: u.is_active } })}>Edit</button>
                   <button className="link" onClick={() => setPinFor(u)}>{u.has_pin ? "Change PIN" : "Set PIN"}</button>
+                  {u.old_pin && <span className="badge warn" title="Still on an old 4-digit PIN. Set a 6-digit one.">Old 4-digit PIN</span>}
                 </td>
               </tr>
             ))}
@@ -120,8 +121,8 @@ function PinDialog({ user, onDone }: { user: User; onDone: () => void }) {
         e.preventDefault();
         run(async () => { await api(`/users/${user.id}/pin`, { method: "PUT", body: { pin } }); onDone(); });
       }}>
-        <Input inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="4 digits" autoFocus />
-        <Button disabled={busy || pin.length !== 4}>Save PIN</Button>
+        <Input type="password" autoComplete="new-password" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="6 digits" autoFocus />
+        <Button disabled={busy || pin.length !== 6}>Save PIN</Button>
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
       </form>
       <ErrorText error={error} />

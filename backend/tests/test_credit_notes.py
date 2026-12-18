@@ -17,8 +17,8 @@ def test_cn_number():
 def test_credit_note_on_a_bill(client):
     s = setup(client)
     tok, ck, v = s["tok"], s["ck"], s["v"]
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7413", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "7413"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741352", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "741352"}).json()["token"]
     sh = client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0}).json()
     od = client.post("/api/orders", headers=h(asha), json={"outlet_id": ck, "order_type": "takeaway", "items": [{"variant_id": v, "qty": 3}]}).json()
     tot = client.post("/api/bills/preview", headers=h(asha), json={"order_id": od["id"]}).json()["total_paise"]
@@ -30,8 +30,8 @@ def test_credit_note_on_a_bill(client):
 
     body = {"lines": [{"bill_line_id": line["id"], "qty": 1}], "reason": "Shake spilt", "refund_mode": "cash"}
     assert client.post(f"/api/bills/{bill['id']}/credit-notes", headers=h(asha), json=body).status_code == 403    # cashier needs a PIN
-    client.post("/api/users", headers=h(tok), json={"name": "Mohan", "role": "manager", "pin": "8899", "outlet_ids": [ck], "phone": "9" + "1" * 9})
-    cn = client.post(f"/api/bills/{bill['id']}/credit-notes", headers=h(asha), json=body | {"manager_pin": "8899"})
+    client.post("/api/users", headers=h(tok), json={"name": "Mohan", "role": "manager", "pin": "889952", "outlet_ids": [ck], "phone": "9" + "1" * 9})
+    cn = client.post(f"/api/bills/{bill['id']}/credit-notes", headers=h(asha), json=body | {"manager_pin": "889952"})
     assert cn.status_code == 201, cn.text
     cn = cn.json()
     assert cn["number"].startswith("CN/CK/") and cn["number"].endswith("0001")

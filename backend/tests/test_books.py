@@ -20,8 +20,8 @@ def test_full_books(client):
     today = business_date()
     client.patch(f"/api/tenant/outlets/{ck}", headers=h(tok), json={**{k: x for k, x in next(o for o in client.get("/api/tenant/outlets", headers=h(tok)).json() if o["id"] == ck).items()
                                                                        if k in ("brand_id", "name", "code")}, "gstin": "08ABCDE1234F1Z5"})
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7414", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "7414"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741452", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "741452"}).json()["token"]
     sh = client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0}).json()
     b = _bill(client, asha, ck, v, "upi")
     _bill(client, asha, ck, v, "cash")

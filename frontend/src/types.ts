@@ -45,6 +45,7 @@ export interface User {
   phone: string | null;
   is_active: boolean;
   has_pin: boolean;
+  old_pin?: boolean;
   is_screen?: boolean;
   outlet_ids: string[];
 }

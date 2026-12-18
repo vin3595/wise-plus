@@ -32,7 +32,7 @@ def test_table_service(client):
     client.post(f"/api/public/table/{key}/requests", json={"table": "T1", "kind": "waiter"})
 
     # The table orders (staff takes it), then asks for the bill
-    client.post("/api/users", headers=h(tok), json={"name": "Raju", "role": "captain", "pin": "7511", "outlet_ids": [ck]})
+    client.post("/api/users", headers=h(tok), json={"name": "Raju", "role": "captain", "pin": "751152", "outlet_ids": [ck]})
     od = client.post("/api/orders", headers=h(tok), json={"outlet_id": ck, "order_type": "dine_in", "table_label": "T1",
                                                          "items": [{"variant_id": v, "qty": 2}]})
     assert od.status_code in (200, 201), od.text

@@ -41,6 +41,7 @@ def _set_pin(db: Session, user: User, pin: str) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Another staff member already uses this PIN. Pick a different one.")
     user.pin_lookup = lookup
     user.pin_hash = hash_secret(pin)
+    user.pin_len = len(pin)
 
 
 def _visible_to(db: Session, auth: Auth, user: User) -> bool:
@@ -65,7 +66,7 @@ def create_user(body: UserIn, auth: Auth = Depends(require(Perm.users_manage)),
     if body.role in OTP_ROLES and not (body.email or body.phone):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Owners and managers need an email or mobile to sign in")
     if body.role not in OTP_ROLES and not body.pin:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Set a 4-digit PIN for staff")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Set a 6-digit PIN for staff")
     if body.role != Role.owner and not body.outlet_ids:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Assign at least one outlet")
     user = User(tenant_id=auth.tenant_id, name=body.name, role=body.role.value, email=body.email,

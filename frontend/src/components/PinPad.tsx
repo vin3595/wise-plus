@@ -2,7 +2,7 @@ import { useMemo } from "react";
 
 /** Manager PIN on a shared counter screen: dots only, and the digits sit in a new order every time the pad
  *  opens, so someone watching the manager's fingers learns nothing. Typing on a keyboard also works. */
-export default function PinPad({ value, onChange, length = 4, label = "Manager PIN" }: {
+export default function PinPad({ value, onChange, length = 6, label = "Manager PIN" }: {
   value: string; onChange: (v: string) => void; length?: number; label?: string;
 }) {
   const keys = useMemo(() => {

@@ -60,9 +60,9 @@ def test_dues_payments_and_answers(shop):
     assert r.status_code == 201 and r.json()["balance_paise"] == 1000000 + 228572 - 500000
     assert c.post("/api/ledger/entries", headers=h(tok), json={"supplier_id": kanha["id"], "kind": "payment", "entry_date": "2026-11-10",
                                                                "amount_paise": 500000}).status_code == 422      # how was it paid?
-    pin = c.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7311", "outlet_ids": [shop["out"]["id"]]})
+    pin = c.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "731152", "outlet_ids": [shop["out"]["id"]]})
     assert pin.status_code in (200, 201), pin.text
-    asha = c.post("/api/auth/pin", json={"login_id": shop["login"], "outlet_id": shop["out"]["id"], "pin": "7311"}).json()["token"]
+    asha = c.post("/api/auth/pin", json={"login_id": shop["login"], "outlet_id": shop["out"]["id"], "pin": "731152"}).json()["token"]
     sh = c.post("/api/shifts", headers=h(asha), json={"outlet_id": shop["out"]["id"], "opening_cash_paise": 500000}).json()
     r = c.post(f"/api/shifts/{sh['id']}/cash", headers=h(asha), json={"kind": "out", "amount_paise": 100000, "purpose": "supplier",
                                                                      "paid_to": "kanha food products ", "reason": "Kanha"})
@@ -251,7 +251,7 @@ def test_whatsapp_bill_photo(shop, monkeypatch, tmp_path):
     assert "₹1,050" in sent[-1], sent[-1]
 
     # A cashier's phone is ignored, photo or not
-    c.post("/api/users", headers=h(tok), json={"name": "Ravi", "role": "cashier", "pin": "7322", "phone": "9000000099", "outlet_ids": [shop["out"]["id"]]})
+    c.post("/api/users", headers=h(tok), json={"name": "Ravi", "role": "cashier", "pin": "732252", "phone": "9000000099", "outlet_ids": [shop["out"]["id"]]})
     n = len(sent)
     body = json.dumps({"entry": [{"changes": [{"value": {"messages": [{"id": "x9", "from": "919000000099", "type": "image",
                                                                      "image": {"id": "m4", "mime_type": "image/jpeg"}}]}}]}]}).encode()
@@ -357,7 +357,7 @@ def test_daily_sheet(shop, monkeypatch, tmp_path):
     assert r.status_code == 200 and r.json()["expenses"] == 3485
     assert "₹3,485" in ask("expenses")["text"] or "No daily sheets" in ask("expenses")["text"]   # "this month" depends on today's date
     assert c.get(f"/api/daily-sheets/{lst[0]['id']}/photo", headers=h(tok)).content == b"\xff\xd8sheet"
-    assert c.get("/api/daily-sheets", headers=h(shop["c"].post("/api/auth/pin", json={"login_id": shop["login"], "outlet_id": shop["out"]["id"], "pin": "0000"}).json().get("token", "x"))).status_code in (401, 403)
+    assert c.get("/api/daily-sheets", headers=h(shop["c"].post("/api/auth/pin", json={"login_id": shop["login"], "outlet_id": shop["out"]["id"], "pin": "000052"}).json().get("token", "x"))).status_code in (401, 403)
 
     # A sheet with no date can't be saved from WhatsApp
     sheets.append({**SHEET_13_NOV, "date": None})

@@ -163,8 +163,8 @@ def test_broadcast_filters_credits_optout(client, monkeypatch):
     s = setup(client)
     tok, ck, v = s["tok"], s["ck"], s["v"]
     monkeypatch.setattr(get_settings(), "wa_shared_marketing", True)     # this test: broadcasts with credits on the shared number
-    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "7419", "outlet_ids": [ck]})
-    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "7419"}).json()["token"]
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "741952", "outlet_ids": [ck]})
+    asha = client.post("/api/auth/pin", json={"login_id": s["login"], "outlet_id": ck, "pin": "741952"}).json()["token"]
     client.post("/api/shifts", headers=h(asha), json={"outlet_id": ck, "opening_cash_paise": 0})
     phones = ["93" + str(uuid.uuid4().int)[:8] for _ in range(3)]
     ids = []
