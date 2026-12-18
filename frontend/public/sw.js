@@ -1,6 +1,6 @@
 // App-shell service worker: the app opens even with no internet.
 // API calls always go to the network; offline billing keeps its own copy (src/offline.ts).
-const CACHE = "emb-shell-v7";
+const CACHE = "emb-shell-v8";   // v8: drops an old saved "/" that made the update bar think a new version was out
 const SHARE = "emb-share";   // files shared into the app from the Android share sheet, until /share picks them up   // new name: phones drop the old Wise icons
 const SHELL = ["/", "/index.html", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
@@ -31,6 +31,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) return;
+  if (url.searchParams.has("_build")) return;   // the update check: always the live site, never a saved copy
   if (event.request.mode === "navigate") {
     // Keep the newest page so the app opens with no internet, matching the files it needs.
     event.respondWith(fetch(event.request).then((res) => {

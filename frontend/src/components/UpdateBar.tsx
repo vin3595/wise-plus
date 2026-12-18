@@ -16,7 +16,7 @@ export default function UpdateBar() {
       if (busy || document.visibilityState !== "visible" || !navigator.onLine) return;
       busy = true;
       try {
-        const html = await (await fetch("/", { cache: "no-store" })).text();
+        const html = await (await fetch(`/?_build=${Date.now()}`, { cache: "no-store" })).text();
         const live = html.match(/\/assets\/(index-[^"']+\.js)/)?.[1];
         if (live && live !== current) setReady(true);
       } catch { /* offline: try later */ } finally { busy = false; }
