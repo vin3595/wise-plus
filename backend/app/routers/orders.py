@@ -390,22 +390,45 @@ def move_order(order_id: uuid.UUID, body: MoveIn, auth: Auth = Depends(require(P
 
 @router.post("/orders/{order_id}/drop-held", response_model=None)
 def drop_held(order_id: uuid.UUID, auth: Auth = Depends(require(Perm.kot_send)), db: Session = Depends(get_db)) -> dict:
-    """wise-plus: the payment screen was closed without saving. The held round never reached the kitchen, so it
-    is removed; an order with nothing else on it is cancelled."""
-    from ..models import Bill, OrderItem
+    """wise-plus: the bill screen was closed without saving. The held round never reached the kitchen, so it is
+    removed, and its token / KOT numbers go back when nothing was issued after them, so the next order gets the
+    same number. An order with nothing else on it is removed altogether (it never existed for the kitchen or
+    the customer); if something else refers to it, it is cancelled instead."""
+    from sqlalchemy import update
+    from ..models import Bill, CardRequest, DailyCounter, OrderItem, UpiRequest
+    from ..offers.models import OfferCode
     order = get_or_404(db, Order, order_id, "Order")
     ensure_outlet_access(db, auth, order.outlet_id)
-    if db.scalar(select(Bill.id).where(Bill.order_id == order.id, Bill.status != "cancelled")) is not None:
+    if db.scalar(select(Bill.id).where(Bill.order_id == order.id)) is not None:
         return {"dropped": 0}
     held = list(db.scalars(select(Kot).where(Kot.order_id == order.id, Kot.status == "held")))
+    if not held:
+        return {"dropped": 0}
+
+    def give_back(kind: str, no: int) -> None:   # only the newest number of the day can be handed out again
+        db.execute(update(DailyCounter).where(DailyCounter.outlet_id == order.outlet_id, DailyCounter.business_date == order.business_date,
+                                              DailyCounter.kind == kind, DailyCounter.last_no == no).values(last_no=no - 1))
+
+    kot_nos = sorted((k.kot_no for k in held), reverse=True)
     for k in held:
         for it in db.scalars(select(OrderItem).where(OrderItem.kot_id == k.id)):
             db.delete(it)
         db.flush()
         db.delete(k)
     db.flush()
-    if held and not db.scalar(select(func.count(Kot.id)).where(Kot.order_id == order.id, Kot.status != "cancelled")):
-        order.status, order.cancelled_at, order.cancelled_by = "cancelled", datetime.now(timezone.utc), auth.user_id
-        order.cancel_reason = "Payment screen closed without saving"
-    audit.record(db, auth.tenant_id, auth.user_id, "drop_held", "order", order.id, after={"kots": len(held)})
+    for n in kot_nos:
+        give_back("kot", n)
+    rest = db.scalar(select(func.count(Kot.id)).where(Kot.order_id == order.id))
+    if not rest:
+        tied = any(db.scalar(select(func.count()).select_from(m).where(m.order_id == order.id)) for m in (CardRequest, UpiRequest, OfferCode)) \
+            or db.scalar(select(func.count(Order.id)).where(Order.merged_into_id == order.id))
+        token = order.token_no
+        if tied:
+            order.status, order.cancelled_at, order.cancelled_by = "cancelled", datetime.now(timezone.utc), auth.user_id
+            order.cancel_reason = "Bill screen closed without saving"
+        else:
+            db.delete(order)
+            db.flush()
+            give_back("token", token)
+    audit.record(db, auth.tenant_id, auth.user_id, "drop_held", "order", order_id, after={"kots": len(held), "token": order.token_no})
     return {"dropped": len(held)}

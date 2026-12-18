@@ -1804,9 +1804,14 @@ def test_other_payment_holds_kitchen_slip_until_bill_saved(client):
 
     # 1. opened the bill screen, then closed it: the kitchen never saw it, the order is gone
     o = client.post("/api/orders", headers=h(tok), json=body).json()
-    assert [k["status"] for k in o["kots"]] == ["held"] and kds() == []
+    assert [k["status"] for k in o["kots"]] == ["held"] and kds() == [] and o["token_no"] == 1
     assert client.post(f"/api/orders/{o['id']}/drop-held", headers=h(tok)).json() == {"dropped": 1}
-    assert client.get(f"/api/orders/{o['id']}", headers=h(tok)).json()["status"] == "cancelled"
+    assert client.get(f"/api/orders/{o['id']}", headers=h(tok)).status_code == 404     # gone, never existed for anyone
+    # ...and its token number goes back: opening and closing the bill screen three times uses up nothing
+    for _ in range(3):
+        o = client.post("/api/orders", headers=h(tok), json=body).json()
+        assert o["token_no"] == 1 and o["kots"][0]["kot_no"] == 1
+        client.post(f"/api/orders/{o['id']}/drop-held", headers=h(tok))
 
     # 2. opened it and saved a part-cash, part-UPI bill: now the slip goes to the kitchen
     o = client.post("/api/orders", headers=h(tok), json=body).json()
