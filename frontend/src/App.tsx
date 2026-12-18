@@ -186,7 +186,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="shell-body">
         {visible.length > 1 && (
           <aside className="side" aria-label="Menu">
-            <div className="side-brand">{logo("md")}<span className="side-label"><strong>{appName}</strong>{(me?.tenant.login_id || loginId) && <span className="side-ver">Restaurant ID: <b>{me?.tenant.login_id || loginId}</b></span>}<span className="side-ver">v{__EMB_BUILD__}{appVer ? ` · App ${appVer}` : ""}</span></span></div>
+            <div className="side-brand">{logo("md")}<span className="side-label"><strong>{appName}</strong>{(me?.tenant.login_id || loginId) && <span className="side-ver">Login ID: <b>{me?.tenant.login_id || loginId}</b></span>}<span className="side-ver">v{__EMB_BUILD__}{appVer ? ` · App ${appVer}` : ""}</span></span></div>
             <nav className="side-nav">
               {groups(daily, visible.length > 4)}
               {setupEntries.length > 0 && (
@@ -241,7 +241,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className={`drawer-back ${drawer ? "open" : ""}`} onClick={() => setDrawer(false)} aria-hidden={!drawer} />
       <nav id="app-drawer" className={`drawer ${drawer ? "open" : ""}`} aria-label="Menu" aria-hidden={!drawer} inert={!drawer}>
         <div className="drawer-top">
-          <div className="side-brand">{logo("md")}<strong>{appName}</strong></div>
+          <div className="side-brand">{logo("md")}<span className="side-label"><strong>{appName}</strong>{(me?.tenant.login_id || loginId) && <span className="side-ver">Login ID: <b>{me?.tenant.login_id || loginId}</b></span>}</span></div>
           <button className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close menu"><X size={19} aria-hidden /></button>
         </div>
         <div className="drawer-links">{groups(visible, visible.length > 4)}</div>
