@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
-import { canPrintRaw, desktop, paintDelay, printNow, printRaw, sharpBills, withPrintLock } from "../desktop";
+import { canPrintRaw, desktop, paintDelay, printNow, printRaw, sharpBills, withPrintLock, rawbtOn, rawbtPaper, printRawbt } from "../desktop";
 import { billBytes, logoBytes } from "../escpos";
 import { formatPaise } from "../money";
 import { QrImage } from "../qr";
@@ -78,7 +78,7 @@ export function Receipt({ bill, payQr }: { bill: Bill; payQr?: string | null }) 
       {payQr && bill.status !== "cancelled" && (
         <div className="r-center r-payqr">
           <hr />
-          <div><strong>Pay {formatPaise(bill.total_paise)} by UPI</strong></div>
+          <div><strong>Pay {formatPaise(bill.payments.filter((p) => p.mode === "upi").reduce((a, p) => a + p.amount_paise, 0) || bill.total_paise)} by UPI</strong></div>
           <QrImage text={payQr} size={170} label={`UPI QR to pay ${formatPaise(bill.total_paise)}`} />
           <div className="r-sub">Scan with GPay, PhonePe, Paytm or any UPI app</div>
         </div>
@@ -115,10 +115,16 @@ export function PrintBill({ bill, onDone }: { bill: Bill; onDone: () => void }) 
     if (qr === undefined || started.current) return;
     started.current = true;             // print once, however often the screen redraws
     void withPrintLock(async () => {
+      const payQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.upi_link : null) || null;
+      if (rawbtOn()) {   // Android + RawBT app: straight to the printer, no dialog
+        printRawbt(billBytes(bill, payQr, rawbtPaper()));
+        await paintDelay(1200);
+        return;
+      }
       if (canPrintRaw() && sharpBills()) {   // Windows app, if turned on: printer text, sharp, and cut right after the last line
         try {
           const paper = Number((await desktop()!.settings().catch(() => ({ paperMm: 80 }))).paperMm) === 58 ? 58 : 80;
-          const err = await printRaw("bill", billBytes(bill, qr || null, paper, await logoBytes(bill.outlet.logo_url, paper)));
+          const err = await printRaw("bill", billBytes(bill, payQr, paper, await logoBytes(bill.outlet.logo_url, paper)));
           if (!err) return;
         } catch { /* fall back to the page print below */ }
       }
@@ -127,7 +133,8 @@ export function PrintBill({ bill, onDone }: { bill: Bill; onDone: () => void }) 
       await printNow("bill");
     }).finally(() => done.current());
   }, [qr]);
-  return show ? createPortal(<div id="print-root"><Receipt bill={bill} payQr={qr || null} /></div>, document.body) : null;
+  const shownQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.upi_link : null) || null;
+  return show ? createPortal(<div id="print-root"><Receipt bill={bill} payQr={shownQr} /></div>, document.body) : null;
 }
 
 /** What a UPI QR slip shows: the bill as it will be made, before it is paid. */

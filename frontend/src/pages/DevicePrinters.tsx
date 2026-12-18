@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { canPrintRaw, desktop, printNow, printRaw, setSharpBills, sharpBills, type DesktopPrinter, type DesktopSettings } from "../desktop";
+import { canPrintRaw, desktop, printNow, printRaw, printRawbt, rawbtOn, rawbtPaper, setRawbt, setRawbtPaper, setSharpBills, sharpBills, type DesktopPrinter, type DesktopSettings } from "../desktop";
 import { billBytes, testBytes } from "../escpos";
 import type { Bill } from "../types";
 import { kotsHere, setKotsHere } from "../components/KotAutoPrinter";
@@ -28,6 +28,7 @@ export default function DevicePrinters() {
     return (
       <div className="stack">
         <div className="page-head"><h1>Printing</h1></div>
+        <RawbtCard />
         <Card title="Print bills with no print dialog">
           <p>Install <strong>Ease My Bill for Windows</strong> on the billing computer. It's EMB in its own window: pick your
             bill printer once and every bill (with its UPI QR) and KOT prints the moment you save. No dialog, no browser settings.</p>
@@ -104,3 +105,28 @@ const SAMPLE = {
   gross_paise: 100, discount_paise: 0, taxable_paise: 100, tax_summary: [], round_off_paise: 0, total_paise: 100,
   payments: [{ mode: "cash", amount_paise: 100 }],
 } as unknown as Bill;
+
+
+/** Android phone / tablet: print through the free RawBT app, straight to the bill printer with no dialog. */
+function RawbtCard() {
+  const [on, setOn] = useState(rawbtOn());
+  const [mm, setMm] = useState(rawbtPaper());
+  return (
+    <Card title="Android: print with no dialog (RawBT)">
+      <p>Install the free <strong>RawBT</strong> app from the Play Store, open it once, and connect your bill printer
+        there (Bluetooth, USB or Wi-Fi). Then switch this on: every bill, with its UPI QR, goes straight to the printer.</p>
+      <p><a className="btn" href="https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter" target="_blank" rel="noreferrer">Get RawBT</a></p>
+      <Toggle checked={on} onChange={(v) => { setOn(v); setRawbt(v); }} label="Print bills through RawBT on this device" />
+      {on && <>
+        <Field label="Paper width">
+          <Select value={String(mm)} onChange={(e) => { const v = e.target.value === "58" ? 58 : 80; setMm(v); setRawbtPaper(v); }}>
+            <option value="80">80 mm (3 inch)</option>
+            <option value="58">58 mm (2 inch)</option>
+          </Select>
+        </Field>
+        <p><Button type="button" onClick={() => printRawbt(billBytes(SAMPLE, "upi://pay?pa=test@upi&pn=Test&am=1", mm))}>Print a test bill</Button></p>
+      </>}
+      <p className="muted small">This setting is for this device only. Turn it off to go back to the normal print screen.</p>
+    </Card>
+  );
+}

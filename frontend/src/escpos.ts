@@ -179,7 +179,7 @@ export function billBytes(bill: Bill, payQr: string | null, paperMm = 80, logo: 
   if (bill.status === "cancelled") line(`Cancelled: ${bill.cancel_reason || ""}`, 1, true, true);
   if (payQr && bill.status !== "cancelled") {
     rule();
-    line(`Pay ${rs(bill.total_paise)} by UPI`, 1, true, true);
+    line(`Pay ${rs(bill.payments.filter((p) => p.mode === "upi").reduce((a, p) => a + p.amount_paise, 0) || bill.total_paise)} by UPI`, 1, true, true);
     out.push(ESC, 0x61, 1, ...qrBytes(payQr, paperMm === 58 ? 5 : 6), 0x0a);
     line("Scan with GPay, PhonePe, Paytm or any UPI app", 1, false, true);
   }

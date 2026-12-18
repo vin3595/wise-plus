@@ -428,9 +428,9 @@ body.screen-dark .powered { color: #6f6684; }
 @media print {
   body:has(#print-root) > *:not(#print-root) { display: none !important; }
   #print-root { display: block !important; }
-  @page { margin: 4mm; }
+  @page { margin: 0; }
 }
-.receipt { width: 72mm; font: 12px/1.35 Arial, "Helvetica Neue", sans-serif; color: #000; }
+.receipt { width: 100%; max-width: 72mm; box-sizing: border-box; padding: 2mm 2.5mm; font: 12px/1.35 Arial, "Helvetica Neue", sans-serif; color: #000; }
 .receipt hr { border: 0; border-top: 1.5px solid #000; margin: 5px 0; }
 .r-center { text-align: center; display: flex; flex-direction: column; align-items: center; }
 .r-logo { max-width: 40mm; max-height: 18mm; }

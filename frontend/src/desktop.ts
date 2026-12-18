@@ -83,3 +83,14 @@ export const canPrintRaw = () => !!desktop()?.printRaw;
 /** Sharp bills (printer text) are opt-in per computer: turn on after a test bill prints fine. */
 export const sharpBills = () => { try { return localStorage.getItem("wise.bill_raw") === "on"; } catch { return false; } };
 export const setSharpBills = (on: boolean) => { try { localStorage.setItem("wise.bill_raw", on ? "on" : "off"); } catch { /* */ } };
+
+/** Android: the free RawBT app prints ESC/POS straight to a Bluetooth / USB / network printer with no dialog. */
+export const rawbtOn = () => { try { return localStorage.getItem("wise.rawbt") === "on"; } catch { return false; } };
+export const setRawbt = (on: boolean) => { try { localStorage.setItem("wise.rawbt", on ? "on" : "off"); } catch { /* */ } };
+export const rawbtPaper = (): 58 | 80 => { try { return localStorage.getItem("wise.rawbt_mm") === "58" ? 58 : 80; } catch { return 80; } };
+export const setRawbtPaper = (mm: 58 | 80) => { try { localStorage.setItem("wise.rawbt_mm", String(mm)); } catch { /* */ } };
+export function printRawbt(bytes: Uint8Array): void {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  location.href = `intent:base64,${btoa(bin)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+}
