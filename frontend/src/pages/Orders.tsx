@@ -75,7 +75,16 @@ export default function Orders() {
   const [picking, setPicking] = useState<OutletMenuItem | null>(null);
   const [sent, setSent] = useState<Order | null>(null);
   const [billing, setBilling] = useState<Order | null>(null);
-  const [heldOrder, setHeldOrder] = useState<string | null>(null);   // the order opened by "Other…": its kitchen slip waits
+  const [heldOrder, setHeldOrder] = useState<string | null>(null);
+  // Billing needs an open shift: check before anything is sent, so no order or token number is used up
+  const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
+  const shiftRef = useRef<HTMLDivElement>(null);
+  const needShift = () => {
+    if (shiftOpen !== false || !off.online) return false;
+    setError("Open your shift first (tap Open shift at the top), then bill.");
+    shiftRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return true;
+  };   // the order opened by "Other…": its kitchen slip waits
   const [printing, setPrinting] = useState<Bill | null>(null);
   const [offlinePrint, setOfflinePrint] = useState<OfflineResult | null>(null);
   const [offlineDone, setOfflineDone] = useState<Bill | null>(null);
@@ -278,6 +287,7 @@ export default function Orders() {
   /** "Other…" (split, part payment, discount, pay later): open the bill screen first. The kitchen slip is held
    *  until the bill is saved; closing the screen without saving drops the order and keeps the cart. */
   function holdAndBill() {
+    if (needShift()) return;
     if (otpPending) { setError("Check the customer first: Send OTP on the offer item and enter the code they got"); return; }
     run(async () => {
       const order = await placeOrder(newId(), true);
@@ -400,6 +410,7 @@ export default function Orders() {
     ebillOnly.current = ebill;
     if (otpPending) { setError("Check the customer first: Send OTP on the offer item and enter the code they got"); return; }
     if (!cart.length || busy) return;
+    if (needShift()) return;
     if (prepaid > 0) return settle(payMode);   // part (or all) paid online already: just the rest
     if (payMode === "upi" && upiAuto.enabled && off.online) return upiAutoPay();
     if (payMode === "card" && upiAuto.card_enabled && off.online && terminals.length) return cardAutoPay();
@@ -471,7 +482,7 @@ export default function Orders() {
   return (
     <>
     {can("billing") && <OfflineBar />}
-    {outletId && can("billing") && off.online && <ShiftBar key={`${outletId}-${refresh}`} outletId={outletId} compact />}
+    {outletId && can("billing") && off.online && <div ref={shiftRef}><ShiftBar key={`${outletId}-${refresh}`} outletId={outletId} compact onChange={(sh) => setShiftOpen(!!sh)} /></div>}
     <div className="pos pp">
       <div className="pos-menu">
         {outletId && off.online && <PendingOrders outletId={outletId} onBilled={billed} />}
