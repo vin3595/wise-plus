@@ -1288,3 +1288,13 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
   .btn { white-space: normal; text-align: center; }
   input[type="month"], input[type="date"] { min-width: 0; max-width: 100%; }
 }
+
+/* Manager PIN pad: dots only, shuffled digits */
+.pinpad { display: inline-flex; flex-direction: column; gap: 0.5rem; outline: none; }
+.pinpad-dots { display: flex; gap: 0.6rem; justify-content: center; padding: 0.25rem 0; }
+.pinpad-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink, #222); }
+.pinpad-dots span.on { background: var(--ink, #222); }
+.pinpad-keys { display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; }
+.pinpad-keys button { height: 48px; font-size: 1.25rem; font-weight: 600; border: 1px solid var(--line, #ccc); border-radius: 10px; background: var(--card, #fff); color: inherit; cursor: pointer; }
+.pinpad-keys button:active { transform: scale(0.96); }
+.pinpad-keys .pinpad-fn { font-size: 0.85rem; font-weight: 500; }

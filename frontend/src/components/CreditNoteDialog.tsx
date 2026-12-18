@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PinPad from "./PinPad";
 import { api } from "../api";
 import { formatPaise } from "../money";
 import { Button, ErrorText, Input, Select, useAction } from "../ui";
@@ -59,7 +60,7 @@ export default function CreditNoteDialog({ billId, invoiceNo, isManager, onClose
                 <option value="cash">Cash from the drawer</option><option value="upi">UPI</option><option value="card">Card</option>
                 <option value="bank">Bank transfer</option><option value="none">Not paid back (credit only)</option>
               </Select>
-              {!isManager && <Input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Manager PIN" aria-label="Manager PIN" />}
+              {!isManager && <PinPad value={pin} onChange={setPin} />}
             </div>
             {picked.length > 0 && <p>About <strong>{formatPaise(estimate)}</strong> back, with the GST on it.</p>}
             <ErrorText error={error} />

@@ -43,4 +43,17 @@ def verify_manager_pin(db: Session, tenant_id: uuid.UUID, outlet_id: uuid.UUID, 
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Wrong manager PIN")
     throttle.reset(db, key)
     assert user is not None
+    # wise-plus: every PIN approval reaches the owner's phone, so a PIN someone watched being typed can't be
+    # used quietly. Push only (no SMS cost); the owner approving on their own device isn't a PIN use.
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from .alerts import raise_alert
+        at = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%H:%M")
+        with db.begin_nested():
+            raise_alert(db, tenant_id, outlet_id, "pin_used",
+                        f"{user.name}'s manager PIN approved something on a counter device at {at}. If that wasn't them, change the PIN under Users.",
+                        str(uuid.uuid4()), sms_too=False)
+    except Exception:  # noqa: BLE001  never block a sale over the alert
+        pass
     return user

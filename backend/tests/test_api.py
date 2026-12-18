@@ -858,7 +858,9 @@ def test_owner_alerts(client):
                 "discount": {"kind": "percent", "value": 3000, "reason": "Friend of owner"}, "payments": [{"mode": "cash", "amount_paise": pv["total_paise"]}]})
     al = client.get("/api/alerts", headers=h(tok)).json()
     kinds = sorted(a["kind"] for a in al["alerts"])
-    assert kinds == ["cancel", "discount"] and al["unseen"] == 2
+    # each manager PIN used on the cashier's device is reported too (one for the cancel, one for the discount)
+    assert kinds == ["cancel", "discount", "pin_used", "pin_used"] and al["unseen"] == 4
+    assert all("manager PIN approved" in a["text"] for a in al["alerts"] if a["kind"] == "pin_used")
     assert any("Wrong item" in a["text"] for a in al["alerts"]) and any("30%" in a["text"] for a in al["alerts"])
     assert client.get("/api/alerts", headers=h(asha)).status_code == 403
     client.post("/api/alerts/seen", headers=h(tok))

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import PinPad from "./PinPad";
 import { api, newId } from "../api";
 import { formatPaise, inputToPaise, paiseToInput } from "../money";
 import { QrImage } from "../qr";
@@ -196,7 +197,7 @@ export default function BillDialog({ order, outlet, onClose, onBilled, upiAuto, 
             {upiLink && !(upiAuto && onUpiRequest) && <div className="upi-box"><QrImage text={upiLink} size={180} label="UPI QR" /><span>Customer scans to pay {formatPaise(upiAmount)}</span></div>}
             {needsPin && (
               <Field label={`Manager PIN (${[...(preview?.needs_approval || []), ...(rows.some((r) => r.mode === "complimentary") ? ["Complimentary"] : [])].join(", ")})`}>
-                <Input inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="Ask a manager" />
+                <PinPad value={pin} onChange={setPin} />
               </Field>
             )}
             <ErrorText error={save.error} />

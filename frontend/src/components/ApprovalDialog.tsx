@@ -1,4 +1,5 @@
 import { useState } from "react";
+import PinPad from "./PinPad";
 import { useSession } from "../session";
 import { Button, ErrorText, Field, Input, useAction } from "../ui";
 
@@ -21,7 +22,7 @@ export default function ApprovalDialog({ title, onSubmit, onClose }: {
         <Field label="Reason"><Input value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} autoFocus /></Field>
         {!isManager && (
           <Field label="Manager PIN" hint="A manager types their PIN on this device">
-            <Input inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required />
+            <PinPad value={pin} onChange={setPin} />
           </Field>
         )}
         <ErrorText error={error} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { api } from "../api";
 import { useSession } from "../session";
 import type { TokenOut } from "../types";
@@ -92,6 +92,13 @@ function PinLogin() {
   const { loginId, deviceOutletId, setDeviceOutlet, signedIn } = useSession();
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
   const [pin, setPin] = useState("");
+  // digits in a new order on every visit, so a watcher can't read a PIN off finger positions
+  const keys = useMemo(() => {
+    const d = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], r = new Uint32Array(10);
+    crypto.getRandomValues(r);
+    for (let x = 9; x > 0; x--) { const y = r[x] % (x + 1); [d[x], d[y]] = [d[y], d[x]]; }
+    return d;
+  }, []);
   const { busy, error, run, setError } = useAction();
 
   useEffect(() => {
@@ -143,9 +150,9 @@ function PinLogin() {
       </div>
       <ErrorText error={error} />
       <div className="pin-pad">
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
+        {keys.slice(0, 9).map((d) => <button key={d} onClick={() => press(d)}>{d}</button>)}
         <button onClick={() => setPin("")} aria-label="Clear">C</button>
-        <button onClick={() => press("0")}>0</button>
+        <button onClick={() => press(keys[9])}>{keys[9]}</button>
         <button onClick={() => setPin(pin.slice(0, -1))} aria-label="Delete">⌫</button>
       </div>
     </div>

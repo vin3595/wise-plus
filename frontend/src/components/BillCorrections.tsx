@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import PinPad from "./PinPad";
 import { api, newId } from "../api";
 import { formatPaise, inputToPaise, paiseToInput } from "../money";
 import type { Bill, BillFixResult, OutletMenu, PayMode } from "../types";
@@ -140,7 +141,7 @@ export default function BillCorrections({ bills, outletId, isManager, onClose, o
           {bad.length > 0 && <span className="error">{bad.length} {bad.length === 1 ? "bill needs" : "bills need"} fixing first</span>}
         </div>
         <Input className="input fix-reason" placeholder="Reason, e.g. Wrong items punched at rush hour" value={reason} onChange={(e) => setReason(e.target.value)} />
-        {needsPin && <Input className="input fix-pin" type="password" inputMode="numeric" maxLength={4} placeholder="Manager PIN" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />}
+        {needsPin && <PinPad value={pin} onChange={setPin} />}
         <Button disabled={busy || !fixes.length || reason.trim().length < 3 || bad.length > 0 || (needsPin && pin.length !== 4)} onClick={saveAll}>
           {busy ? "Saving…" : `Save all (${fixes.length})`}
         </Button>
