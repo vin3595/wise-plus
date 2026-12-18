@@ -13,58 +13,67 @@ const pct = (bp: number) => `${bp / 100}%`;
 /** 80 mm thermal bill, printed through the browser at the counter. */
 export function Receipt({ bill, payQr }: { bill: Bill; payQr?: string | null }) {
   const o = bill.outlet;
+  const due = bill.payments.some((p) => p.mode === "due");
+  const kind = bill.order_type === "dine_in" ? `Dine In${bill.table_label ? ` · Table ${bill.table_label}` : ""}` : bill.order_type === "takeaway" ? "Pick Up" : "Delivery";
+  const qty = bill.lines.reduce((s, l) => s + l.qty, 0);
+  const when = new Date(bill.created_at);
   return (
     <div className="receipt">
       <div className="r-center">
         {o.logo_url && <img src={o.logo_url} alt="" className="r-logo" />}
+        {!bill.training && bill.status !== "cancelled" && !due && <strong className="r-paid">PAID</strong>}
         <strong className="r-brand">{o.brand}</strong>
-        <div>{o.legal_name !== o.brand ? o.legal_name : ""}</div>
-        <div>{o.name}</div>
+        {o.legal_name && o.legal_name !== o.brand && <div>{o.legal_name}</div>}
+        {o.name && !o.brand.toLowerCase().includes(o.name.toLowerCase()) && <div>{o.name}</div>}
+        {o.gstin && <div>GST - {o.gstin}</div>}
         {o.address && <div>{o.address}</div>}
         {o.phone && <div>Ph: {o.phone}</div>}
-        {o.gstin && <div>GSTIN: {o.gstin}</div>}
-        {o.fssai && <div>FSSAI: {o.fssai}</div>}
-        <div className="r-title">{bill.training ? "TRAINING - NOT A BILL" : bill.status === "cancelled" ? "CANCELLED TAX INVOICE" : "TAX INVOICE"}</div>
+        <div className="r-sub">{bill.training ? "TRAINING - NOT A BILL" : bill.status === "cancelled" ? "CANCELLED TAX INVOICE" : "TAX INVOICE"}</div>
         {bill.training && <div>Practice only. No payment is due.</div>}
         {(bill.revision || 1) > 1 && <div>Revised bill (version {bill.revision})</div>}
       </div>
-      <div>Bill no: <strong>{bill.invoice_no}</strong></div>
-      <div>Date: {new Date(bill.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</div>
-      <div className="r-row">
-        <span>Token #{bill.token_no}</span>
-        <span>{bill.order_type === "dine_in" ? `Table ${bill.table_label}` : bill.car_number ? `Car ${bill.car_number}` : bill.order_type === "takeaway" ? "Takeaway" : "Delivery"}</span>
+      <hr />
+      {(bill.customer_name || bill.customer_phone) && <>
+        <div>Name: {bill.customer_name || "Customer"}{bill.customer_phone ? ` (M: ${bill.customer_phone})` : ""}</div>
+        {bill.customer_gstin && <div>Customer GSTIN: {bill.customer_gstin}</div>}
+        <hr />
+      </>}
+      <div className="r-grid">
+        <span>Date: {when.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "2-digit" })} {when.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>
+        <strong>{kind}</strong>
+        <span>{bill.cashier_name ? `Cashier: ${bill.cashier_name}` : `Token #${bill.token_no}`}</span>
+        <span>Bill No.: <strong>{bill.invoice_no}</strong></span>
+        {bill.cashier_name && bill.token_no ? <span>Token #{bill.token_no}</span> : null}
       </div>
-      {(bill.customer_name || bill.customer_phone) && <div>Customer: {[bill.customer_name, bill.customer_phone].filter(Boolean).join(" · ")}</div>}
-      {bill.customer_gstin && <div>Customer GSTIN: {bill.customer_gstin}</div>}
       <hr />
       <table className="r-items">
-        <thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead>
+        <thead><tr><th>Item</th><th>Qty.</th><th>Price</th><th>Amount</th></tr></thead>
         <tbody>
           {bill.lines.map((l, i) => (
             <tr key={i}>
-              <td>{l.item_name}{l.variant_name !== "Regular" ? ` (${l.variant_name})` : ""}{l.addons_text ? <div className="r-sub">+ {l.addons_text}</div> : null}
-                <div className="r-sub">@ {formatPaise(l.unit_paise)}{l.hsn_sac ? ` · SAC ${l.hsn_sac}` : ""}</div></td>
+              <td>{l.item_name}{l.variant_name !== "Regular" ? ` (${l.variant_name})` : ""}{l.addons_text ? <div className="r-sub">+ {l.addons_text}</div> : null}</td>
               <td>{l.qty}</td>
-              <td>{formatPaise(l.gross_paise)}</td>
+              <td>{(l.unit_paise / 100).toFixed(2)}</td>
+              <td>{(l.gross_paise / 100).toFixed(2)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <hr />
-      <div className="r-row"><span>Subtotal</span><span>{formatPaise(bill.gross_paise)}</span></div>
-      {bill.discount_paise > 0 && <div className="r-row"><span>Discount{bill.discount_reason ? ` (${bill.discount_reason})` : ""}</span><span>−{formatPaise(bill.discount_paise)}</span></div>}
-      <div className="r-row"><span>Taxable value</span><span>{formatPaise(bill.taxable_paise)}</span></div>
+      <div className="r-row"><span>Total Qty: {qty}</span><span>Sub Total&nbsp;&nbsp;{(bill.gross_paise / 100).toFixed(2)}</span></div>
+      {bill.discount_paise > 0 && <div className="r-row"><span /><span>Discount{bill.discount_reason ? ` (${bill.discount_reason})` : ""} ({(bill.discount_paise / 100).toFixed(2)})</span></div>}
       {bill.tax_summary.filter((t) => t.rate_bp > 0).map((t) => (
         <div key={t.rate_bp}>
-          {t.igst_paise > 0 ? <div className="r-row"><span>IGST {pct(t.rate_bp)}</span><span>{formatPaise(t.igst_paise)}</span></div> : <>
-            <div className="r-row"><span>CGST {pct(t.rate_bp / 2)}</span><span>{formatPaise(t.cgst_paise)}</span></div>
-            <div className="r-row"><span>SGST {pct(t.rate_bp / 2)}</span><span>{formatPaise(t.sgst_paise)}</span></div>
+          {t.igst_paise > 0 ? <div className="r-row"><span /><span>IGST@{t.rate_bp / 100} {pct(t.rate_bp)}&nbsp;&nbsp;{(t.igst_paise / 100).toFixed(2)}</span></div> : <>
+            <div className="r-row"><span /><span>CGST@{t.rate_bp / 200} {pct(t.rate_bp / 2)}&nbsp;&nbsp;{(t.cgst_paise / 100).toFixed(2)}</span></div>
+            <div className="r-row"><span /><span>SGST@{t.rate_bp / 200} {pct(t.rate_bp / 2)}&nbsp;&nbsp;{(t.sgst_paise / 100).toFixed(2)}</span></div>
           </>}
         </div>
       ))}
-      {bill.round_off_paise !== 0 && <div className="r-row"><span>Round off</span><span>{bill.round_off_paise > 0 ? "" : "−"}{formatPaise(Math.abs(bill.round_off_paise))}</span></div>}
-      <div className="r-row r-total"><span>TOTAL</span><span>{formatPaise(bill.total_paise)}</span></div>
-      <div className="r-row"><span>Paid by</span><span>{bill.payments.map((p) => `${MODE[p.mode]} ${formatPaise(p.amount_paise)}`).join(", ")}</span></div>
+      {bill.round_off_paise !== 0 && <div className="r-row"><span /><span>Round off&nbsp;&nbsp;{bill.round_off_paise > 0 ? "" : "-"}{(Math.abs(bill.round_off_paise) / 100).toFixed(2)}</span></div>}
+      <hr />
+      <div className="r-row r-total"><span>Grand Total</span><span>{formatPaise(bill.total_paise)}</span></div>
+      <div className="r-sub">Paid via {bill.payments.map((p) => `${MODE[p.mode]}${bill.payments.length > 1 ? ` ${formatPaise(p.amount_paise)}` : ""}`).join(", ")}</div>
       {bill.status === "cancelled" && <div className="r-center"><strong>Cancelled: {bill.cancel_reason}</strong></div>}
       {payQr && bill.status !== "cancelled" && (
         <div className="r-center r-payqr">
@@ -75,8 +84,10 @@ export function Receipt({ bill, payQr }: { bill: Bill; payQr?: string | null }) 
         </div>
       )}
       <hr />
-      <div className="r-center r-sub">{o.footer || "Thank you! Visit again."}</div>
-      {bill.cashier_name && <div className="r-center r-sub">Billed by {bill.cashier_name}</div>}
+      <div className="r-center">
+        {o.fssai && <div>FSSAI Lic No. {o.fssai}</div>}
+        <div>{o.footer || "Thank you! Visit again."}</div>
+      </div>
     </div>
   );
 }

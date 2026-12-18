@@ -130,42 +130,52 @@ export function billBytes(bill: Bill, payQr: string | null, paperMm = 80, logo: 
     parts.forEach((p, i) => line(i === parts.length - 1 ? p.padEnd(width - r.length) + r : p, big ? 2 : 1, bold));
   };
   const rule = () => line("-".repeat(w));
+  const due = bill.payments.some((p) => p.mode === "due");
+  const n2 = (paise: number) => (paise / 100).toFixed(2);
+  const right = (t: string, bold = false) => line(clean(t).padStart(w), 1, bold);
+  if (!bill.training && bill.status !== "cancelled" && !due) line("PAID", 1, true, true);
   line(o.brand, 2, true, true);
   if (o.legal_name && o.legal_name !== o.brand) for (const p of wrap(o.legal_name, w)) line(p, 1, false, true);
-  if (o.name) line(o.name, 1, false, true);
+  if (o.name && !o.brand.toLowerCase().includes(o.name.toLowerCase())) line(o.name, 1, false, true);
+  if (o.gstin) line(`GST - ${o.gstin}`, 1, false, true);
   if (o.address) for (const p of wrap(o.address, w)) line(p, 1, false, true);
   if (o.phone) line(`Ph: ${o.phone}`, 1, false, true);
-  if (o.gstin) line(`GSTIN: ${o.gstin}`, 1, false, true);
-  if (o.fssai) line(`FSSAI: ${o.fssai}`, 1, false, true);
-  line(bill.training ? "TRAINING - NOT A BILL" : bill.status === "cancelled" ? "CANCELLED TAX INVOICE" : "TAX INVOICE", 1, true, true);
+  line(bill.training ? "TRAINING - NOT A BILL" : bill.status === "cancelled" ? "CANCELLED TAX INVOICE" : "TAX INVOICE", 1, false, true);
   if ((bill.revision || 1) > 1) line(`Revised bill (version ${bill.revision})`, 1, false, true);
-  line(`Bill no: ${bill.invoice_no}`, 1, true);
-  line(`Date: ${new Date(bill.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`);
-  lr(`Token #${bill.token_no}`, bill.order_type === "dine_in" ? `Table ${bill.table_label}` : bill.car_number ? `Car ${bill.car_number}` : bill.order_type === "takeaway" ? "Takeaway" : "Delivery");
-  if (bill.customer_name || bill.customer_phone) for (const p of wrap(`Customer: ${[bill.customer_name, bill.customer_phone].filter(Boolean).join(" - ")}`, w)) line(p);
-  if (bill.customer_gstin) line(`Customer GSTIN: ${bill.customer_gstin}`);
   rule();
-  const qw = 4, aw = 10, iw = w - qw - aw;
-  line("Item".padEnd(iw) + "Qty".padStart(qw) + "Amt".padStart(aw), 1, true);
+  if (bill.customer_name || bill.customer_phone) {
+    for (const p of wrap(`Name: ${bill.customer_name || "Customer"}${bill.customer_phone ? ` (M: ${bill.customer_phone})` : ""}`, w)) line(p);
+    if (bill.customer_gstin) line(`Customer GSTIN: ${bill.customer_gstin}`);
+    rule();
+  }
+  const d = new Date(bill.created_at);
+  const when = `${d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "2-digit" })} ${d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  const kind = bill.order_type === "dine_in" ? `Dine In${bill.table_label ? ` T${bill.table_label}` : ""}` : bill.order_type === "takeaway" ? "Pick Up" : "Delivery";
+  lr(`Date: ${when}`, kind, true);
+  lr(bill.cashier_name ? `Cashier: ${bill.cashier_name}` : `Token #${bill.token_no}`, `Bill No.: ${bill.invoice_no}`);
+  if (bill.cashier_name && bill.token_no) line(`Token #${bill.token_no}`);
+  rule();
+  const qw = 5, pw = 9, aw = 10, iw = w - qw - pw - aw;
+  line("Item".padEnd(iw) + "Qty.".padStart(qw) + "Price".padStart(pw) + "Amount".padStart(aw), 1, true);
+  rule();
   for (const l of bill.lines) {
     const name = l.item_name + (l.variant_name !== "Regular" ? ` (${l.variant_name})` : "");
     const parts = wrap(name, iw - 1);
-    parts.forEach((p, i) => line(i === 0 ? p.padEnd(iw) + String(l.qty).padStart(qw) + rs(l.gross_paise).padStart(aw) : p));
+    parts.forEach((p, i) => line(i === 0 ? p.padEnd(iw) + String(l.qty).padStart(qw) + n2(l.unit_paise).padStart(pw) + n2(l.gross_paise).padStart(aw) : p));
     if (l.addons_text) for (const p of wrap(`+ ${l.addons_text}`, iw - 1, 2)) line("  " + p);
-    line(`  @ ${rs(l.unit_paise)}${l.hsn_sac ? ` - SAC ${l.hsn_sac}` : ""}`);
   }
   rule();
-  lr("Subtotal", rs(bill.gross_paise));
-  if (bill.discount_paise > 0) lr(`Discount${bill.discount_reason ? ` (${bill.discount_reason})` : ""}`, `-${rs(bill.discount_paise)}`);
-  lr("Taxable value", rs(bill.taxable_paise));
+  const qty = bill.lines.reduce((s, l) => s + l.qty, 0);
+  lr(`Total Qty: ${qty}`, `Sub Total  ${n2(bill.gross_paise)}`);
+  if (bill.discount_paise > 0) right(`Discount${bill.discount_reason ? ` ${bill.discount_reason}` : ""} (${n2(bill.discount_paise)})`);
   for (const t of bill.tax_summary.filter((x) => x.rate_bp > 0)) {
-    if (t.igst_paise > 0) lr(`IGST ${t.rate_bp / 100}%`, rs(t.igst_paise));
-    else { lr(`CGST ${t.rate_bp / 200}%`, rs(t.cgst_paise)); lr(`SGST ${t.rate_bp / 200}%`, rs(t.sgst_paise)); }
+    if (t.igst_paise > 0) right(`IGST@${t.rate_bp / 100} ${t.rate_bp / 100}%  ${n2(t.igst_paise)}`);
+    else { right(`CGST@${t.rate_bp / 200} ${t.rate_bp / 200}%  ${n2(t.cgst_paise)}`); right(`SGST@${t.rate_bp / 200} ${t.rate_bp / 200}%  ${n2(t.sgst_paise)}`); }
   }
-  if (bill.round_off_paise !== 0) lr("Round off", `${bill.round_off_paise > 0 ? "" : "-"}${rs(Math.abs(bill.round_off_paise))}`);
+  if (bill.round_off_paise !== 0) right(`Round off  ${bill.round_off_paise > 0 ? "" : "-"}${n2(Math.abs(bill.round_off_paise))}`);
   rule();
-  lr("TOTAL", rs(bill.total_paise), true, true);
-  lr("Paid by", bill.payments.map((p) => `${BILL_MODE[p.mode] || p.mode} ${rs(p.amount_paise)}`).join(", "));
+  lr("Grand Total", rs(bill.total_paise), true, true);
+  for (const p of wrap(`Paid via ${bill.payments.map((p) => `${BILL_MODE[p.mode] || p.mode}${bill.payments.length > 1 ? ` ${rs(p.amount_paise)}` : ""}`).join(", ")}`, w)) line(p);
   if (bill.status === "cancelled") line(`Cancelled: ${bill.cancel_reason || ""}`, 1, true, true);
   if (payQr && bill.status !== "cancelled") {
     rule();
@@ -174,8 +184,8 @@ export function billBytes(bill: Bill, payQr: string | null, paperMm = 80, logo: 
     line("Scan with GPay, PhonePe, Paytm or any UPI app", 1, false, true);
   }
   rule();
+  if (o.fssai) line(`FSSAI Lic No. ${o.fssai}`, 1, false, true);
   for (const p of wrap(o.footer || "Thank you! Visit again.", w)) line(p, 1, false, true);
-  if (bill.cashier_name) line(`Billed by ${bill.cashier_name}`, 1, false, true);
   out.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x42, 0x03);
   return new Uint8Array(out);
 }

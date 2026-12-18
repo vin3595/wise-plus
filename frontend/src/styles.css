@@ -429,17 +429,20 @@ body.screen-dark .powered { color: #6f6684; }
   #print-root { display: block !important; }
   @page { margin: 4mm; }
 }
-.receipt { width: 72mm; font: 12px/1.35 "Courier New", monospace; color: #000; }
-.receipt hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
+.receipt { width: 72mm; font: 12px/1.35 Arial, "Helvetica Neue", sans-serif; color: #000; }
+.receipt hr { border: 0; border-top: 1.5px solid #000; margin: 5px 0; }
 .r-center { text-align: center; display: flex; flex-direction: column; align-items: center; }
 .r-logo { max-width: 40mm; max-height: 18mm; }
-.r-brand { font-size: 15px; }
+.r-paid { font-size: 14px; letter-spacing: 0.5px; }
+.r-brand { font-size: 16px; }
 .r-title { font-weight: 700; margin-top: 4px; }
 .r-row { display: flex; justify-content: space-between; gap: 6px; }
-.r-total { font-size: 15px; font-weight: 700; border-top: 1px dashed #000; margin-top: 2px; padding-top: 2px; }
+.r-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
+.r-total { font-size: 15px; font-weight: 700; }
 .r-items { width: 100%; border-collapse: collapse; }
-.r-items th { text-align: left; border-bottom: 1px dashed #000; }
-.r-items td:nth-child(2), .r-items td:nth-child(3), .r-items th:nth-child(2), .r-items th:nth-child(3) { text-align: right; vertical-align: top; }
+.r-items th { text-align: left; font-weight: 400; padding-bottom: 3px; border-bottom: 1.5px solid #000; }
+.r-items td { padding-top: 3px; vertical-align: top; }
+.r-items td:not(:first-child), .r-items th:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 4px; }
 .r-sub { font-size: 10px; }
 .qr-sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; }
 .qr-sheet.preview { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem; max-height: 60vh; overflow: auto; }
