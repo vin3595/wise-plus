@@ -110,7 +110,7 @@ def check_printers() -> int:
         cutoff = _now() - PRINTER_LATE
         late = db.execute(select(Kot.outlet_id, Kot.tenant_id).join(Outlet, Outlet.id == Kot.outlet_id)
                           .where(Outlet.print_kots, Outlet.is_active, Outlet.is_training.is_(False), Kot.printed_at.is_(None),
-                                 Kot.status != "cancelled", Kot.created_at < cutoff, Kot.created_at > cutoff - timedelta(hours=2),
+                                 Kot.status.not_in(("cancelled", "held")), Kot.created_at < cutoff, Kot.created_at > cutoff - timedelta(hours=2),
                                  (Outlet.print_since.is_(None)) | (Kot.created_at > Outlet.print_since))
                           .group_by(Kot.outlet_id, Kot.tenant_id)).all()
         hour = datetime.now(IST).strftime("%Y%m%d%H")

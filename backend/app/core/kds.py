@@ -42,7 +42,7 @@ def next_status(current: str) -> str | None:
 
 
 def order_status(kot_statuses: Iterable[str]) -> str:
-    statuses = list(kot_statuses)
+    statuses = ["new" if s == "held" else s for s in kot_statuses]
     if not statuses:
         return "new"
     if all(s == "served" for s in statuses):

@@ -75,6 +75,7 @@ export default function Orders() {
   const [picking, setPicking] = useState<OutletMenuItem | null>(null);
   const [sent, setSent] = useState<Order | null>(null);
   const [billing, setBilling] = useState<Order | null>(null);
+  const [heldOrder, setHeldOrder] = useState<string | null>(null);   // the order opened by "Other…": its kitchen slip waits
   const [printing, setPrinting] = useState<Bill | null>(null);
   const [offlinePrint, setOfflinePrint] = useState<OfflineResult | null>(null);
   const [offlineDone, setOfflineDone] = useState<Bill | null>(null);
@@ -267,11 +268,28 @@ export default function Orders() {
     setPhone(st.phone || ""); setDeclined(!!st.declined); setShowHeld(false);
   }
 
-  async function placeOrder(id = newId()): Promise<Order> {
+  async function placeOrder(id = newId(), hold = false): Promise<Order> {
     return addingTo
       ? api<Order>(`/orders/${addingTo.id}/items`, { body: { items: lines() } })
       : api<Order>("/orders", { body: { id, outlet_id: outletId, order_type: orderType, table_label: table || null,
-          car_number: car || null, customer_name: customer || null, notes: notes || null, items: lines() } });
+          car_number: car || null, customer_name: customer || null, notes: notes || null, items: lines(), hold } });
+  }
+
+  /** "Other…" (split, part payment, discount, pay later): open the bill screen first. The kitchen slip is held
+   *  until the bill is saved; closing the screen without saving drops the order and keeps the cart. */
+  function holdAndBill() {
+    if (otpPending) { setError("Check the customer first: Send OTP on the offer item and enter the code they got"); return; }
+    run(async () => {
+      const order = await placeOrder(newId(), true);
+      setHeldOrder(order.id);
+      setBilling(order);
+    });
+  }
+  function closeBilling() {
+    const id = heldOrder;
+    setBilling(null);
+    setHeldOrder(null);
+    if (id) void api(`/orders/${id}/drop-held`, { method: "POST" }).catch(() => {}).finally(() => setRefresh((n) => n + 1));
   }
 
   function send(thenBill = false) {
@@ -395,7 +413,7 @@ export default function Orders() {
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
-  const billed = (b: Bill) => { setBilling(null); setPrinting(b); setRefresh((n) => n + 1); };
+  const billed = (b: Bill) => { if (heldOrder) { setHeldOrder(null); resetCart(); } setBilling(null); setPrinting(b); setRefresh((n) => n + 1); };
   const billedHere = (b: Bill) => { setBilling(null); showBill(b); setRefresh((n) => n + 1); };   // bills started with Save & Print / eBill & Save
 
   const fullTotal = quote ?? subtotal;
@@ -634,8 +652,8 @@ export default function Orders() {
                 <span className="radio" aria-hidden />{m === "cash" ? "Cash" : m === "upi" ? "UPI" : "Card"}
               </button>
             ))}
-            <button className="pay-mode pay-more" disabled={busy || cart.length === 0 || !outletId || !off.online} onClick={() => send(true)}
-              title="Discount, split payment, pay later or a company bill">Other…</button>
+            <button className="pay-mode pay-more" disabled={busy || cart.length === 0 || !outletId || !off.online} onClick={holdAndBill}
+              title="Discount, split payment, pay later or a company bill. Nothing goes to the kitchen until you save the bill.">Other…</button>
           </div>
         )}
         {canBill && cart.length > 0 && !addingTo && payMode === "cash" && (
@@ -691,8 +709,8 @@ export default function Orders() {
       </aside>
 
       {picking && <VariantPicker item={picking} onClose={() => setPicking(null)} onPick={(v, a) => { addLine(picking, v, a); setPicking(null); }} />}
-      {billing && <BillDialog order={billing} outlet={outlet} onClose={() => setBilling(null)} onBilled={billed}
-        upiAuto={upiAuto.enabled && off.online} onUpiRequest={(r) => { setBilling(null); setUpiReq(r); }} />}
+      {billing && <BillDialog order={billing} outlet={outlet} onClose={closeBilling} onBilled={billed}
+        upiAuto={upiAuto.enabled && off.online} onUpiRequest={(r) => { if (heldOrder) { setHeldOrder(null); resetCart(); } setBilling(null); setUpiReq(r); }} />}
       {printing && <PrintBill bill={printing} onDone={() => setPrinting(null)} />}
       {outlet && <KotAutoPrinter printKey={outlet.print_key || ""} enabled={!!outlet.print_kots} />}
       {showHeld && <HeldList held={held} onResume={resumeHeld} onClose={() => setShowHeld(false)}

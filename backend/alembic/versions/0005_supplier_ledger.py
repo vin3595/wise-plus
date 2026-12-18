@@ -20,7 +20,13 @@ def upgrade() -> None:
     from app.ledger.models import SupplierEntry
     bind = op.get_bind()
     # checkfirst: 0001 builds every model it can see, and may already have made this one.
-    SupplierEntry.__table__.create(bind=bind, checkfirst=True)
+    # The model today also has bank_account_id (added in 0014, after bank_accounts exists): build this table as
+    # it was then, without that column, so a fresh database migrates from scratch.
+    t = SupplierEntry.__table__
+    then = sa.Table(t.name, sa.MetaData(), *[c._copy() for c in t.columns if c.name != "bank_account_id"],
+                    *[x._copy() for x in t.constraints if not isinstance(x, (sa.PrimaryKeyConstraint, sa.ForeignKeyConstraint))
+                      and "bank_account_id" not in getattr(x, "columns", {}).keys()])
+    then.create(bind=bind, checkfirst=True)
     op.execute("alter table supplier_entries enable row level security")
     op.execute("alter table supplier_entries force row level security")
     op.execute("drop policy if exists tenant_isolation on supplier_entries")

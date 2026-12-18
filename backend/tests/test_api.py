@@ -1784,3 +1784,40 @@ def test_home_attention_and_weekly_summary(client, monkeypatch):
     from app.core.kds import business_date
     sent.clear()
     assert send_weekly(business_date()) >= 1 and sent[0][1].startswith("attentiontest") is False
+
+
+def test_other_payment_holds_kitchen_slip_until_bill_saved(client):
+    """'Other…' (split / part payment) opens the bill screen first: nothing reaches the kitchen until the bill
+    is saved, and closing the screen without saving drops the order."""
+    t = signup(client, "holdtest", "9829000077")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Express", "code": "EX"}).json()["id"]
+    area = client.post("/api/kitchen/prep-areas", json={"name": "Counter"}, headers=h(tok)).json()["id"]
+    cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
+    v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Vanilla",
+                    "prep_area_id": area, "variants": [{"name": "Regular", "price_paise": 11000}]}).json()["variants"][0]["id"]
+    kds = lambda: client.get(f"/api/kds/outlets/{oid}", params={"prep_area_id": area}, headers=h(tok)).json()["kots"]  # noqa: E731
+    body = {"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}], "hold": True}
+
+    # 1. opened the bill screen, then closed it: the kitchen never saw it, the order is gone
+    o = client.post("/api/orders", headers=h(tok), json=body).json()
+    assert [k["status"] for k in o["kots"]] == ["held"] and kds() == []
+    assert client.post(f"/api/orders/{o['id']}/drop-held", headers=h(tok)).json() == {"dropped": 1}
+    assert client.get(f"/api/orders/{o['id']}", headers=h(tok)).json()["status"] == "cancelled"
+
+    # 2. opened it and saved a part-cash, part-UPI bill: now the slip goes to the kitchen
+    o = client.post("/api/orders", headers=h(tok), json=body).json()
+    assert kds() == []
+    assert client.post("/api/shifts", json={"outlet_id": oid, "opening_cash_paise": 0}, headers=h(tok)).status_code == 201
+    total = client.post("/api/bills/preview", headers=h(tok), json={"order_id": o["id"]}).json()["total_paise"]
+    r = client.post("/api/bills", headers=h(tok), json={"order_id": o["id"], "payments": [
+        {"mode": "cash", "amount_paise": 5000}, {"mode": "upi", "amount_paise": total - 5000}]})
+    assert r.status_code == 201, r.text
+    assert [k["status"] for k in kds()] == ["new"]
+    # a bill saved: closing afterwards drops nothing
+    assert client.post(f"/api/orders/{o['id']}/drop-held", headers=h(tok)).json() == {"dropped": 0}
+
+    # 3. a normal order (no hold) still goes straight to the kitchen
+    client.post("/api/orders", headers=h(tok), json={**body, "hold": False})
+    assert len(kds()) == 2

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..core.kds import TransitionError, business_date, car_matches, check_transition, normalize_car_number
@@ -98,6 +98,11 @@ def create_order(body: OrderCreate, auth: Auth = Depends(require(Perm.kot_send))
         customer_name=(body.customer_name or "").strip() or None, customer_phone=None,
         notes=(body.notes or "").strip() or None, lines=body.items, created_by=auth.user_id, order_id=body.id,
     )
+    if body.hold:     # this round waits: no slip prints and the kitchen doesn't see it until the bill is saved
+        last = db.scalar(select(func.max(Kot.round_no)).where(Kot.order_id == order.id))
+        for k in db.scalars(select(Kot).where(Kot.order_id == order.id, Kot.round_no == last, Kot.printed_at.is_(None))):
+            k.status = "held"
+        db.flush()
     if body.id is not None:
         db.add(OrderRequest(id=body.id, tenant_id=auth.tenant_id, order_id=order.id, merged=merged))
         db.flush()
@@ -381,3 +386,26 @@ def move_order(order_id: uuid.UUID, body: MoveIn, auth: Auth = Depends(require(P
     audit.record(db, auth.tenant_id, auth.user_id, "move_items", "order", order.id,
                  after={"from": before, "to": to, "into_order": str(target.id), "pieces": moved, "all": body.items is None})
     return order_out(db, target)
+
+
+@router.post("/orders/{order_id}/drop-held", response_model=None)
+def drop_held(order_id: uuid.UUID, auth: Auth = Depends(require(Perm.kot_send)), db: Session = Depends(get_db)) -> dict:
+    """wise-plus: the payment screen was closed without saving. The held round never reached the kitchen, so it
+    is removed; an order with nothing else on it is cancelled."""
+    from ..models import Bill, OrderItem
+    order = get_or_404(db, Order, order_id, "Order")
+    ensure_outlet_access(db, auth, order.outlet_id)
+    if db.scalar(select(Bill.id).where(Bill.order_id == order.id, Bill.status != "cancelled")) is not None:
+        return {"dropped": 0}
+    held = list(db.scalars(select(Kot).where(Kot.order_id == order.id, Kot.status == "held")))
+    for k in held:
+        for it in db.scalars(select(OrderItem).where(OrderItem.kot_id == k.id)):
+            db.delete(it)
+        db.flush()
+        db.delete(k)
+    db.flush()
+    if held and not db.scalar(select(func.count(Kot.id)).where(Kot.order_id == order.id, Kot.status != "cancelled")):
+        order.status, order.cancelled_at, order.cancelled_by = "cancelled", datetime.now(timezone.utc), auth.user_id
+        order.cancel_reason = "Payment screen closed without saving"
+    audit.record(db, auth.tenant_id, auth.user_id, "drop_held", "order", order.id, after={"kots": len(held)})
+    return {"dropped": len(held)}

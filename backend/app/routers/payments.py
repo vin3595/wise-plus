@@ -83,6 +83,14 @@ def _settings_out(db: Session, cfg: PaymentSettings) -> dict:
             "qr_minutes": cfg.qr_minutes, "print_qr": cfg.print_qr, "qr_on_bill": cfg.qr_on_bill}
 
 
+
+def _release_held(db: Session, order_id) -> None:
+    """wise-plus: the customer is paying now (UPI / card machine): a slip held by the bill screen goes to the kitchen."""
+    from ..models import Kot
+    for k in db.scalars(select(Kot).where(Kot.order_id == order_id, Kot.status == "held")):
+        k.status = "new"
+    db.flush()
+
 @router.get("/tenant/payments")
 def get_pay_settings(auth: Auth = Depends(require(Perm.tenant_settings)), db: Session = Depends(get_db)) -> dict:
     return _settings_out(db, _settings(db, auth.tenant_id))
@@ -395,6 +403,7 @@ def new_upi_request(body: UpiIn, auth: Auth = Depends(require(Perm.billing)), db
                  "token_no": order.token_no, "order_type": order.order_type, "table_label": order.table_label,
                  "car_number": order.car_number})
     from ..services.training import is_training
+    _release_held(db, order.id)
     req = UpiRequest(tenant_id=auth.tenant_id, outlet_id=order.outlet_id, order_id=order.id, amount_paise=total,
                      provider="test" if is_training(db, order.outlet_id) else cfg.provider,   # training: never real money
                      bill_body={"bill_id": str(body.bill_id), "customer": c.model_dump(mode="json"),
@@ -726,6 +735,7 @@ def new_card_request(body: CardIn, auth: Auth = Depends(require(Perm.billing)), 
     from ..services.training import is_training
     disc, _lp, _lr, _why = _loyalty(db, auth.tenant_id, body.loyalty, None, c.phone, rows, order.outlet_id)
     total = compute_bill([r.line for r in rows], disc).total_paise
+    _release_held(db, order.id)
     req = CardRequest(tenant_id=auth.tenant_id, outlet_id=order.outlet_id, order_id=order.id, terminal_id=term.id, amount_paise=total,
                       provider="test" if is_training(db, order.outlet_id) else cfg.pos_provider,
                       created_by=auth.user_id, expires_at=_now() + timedelta(minutes=5),

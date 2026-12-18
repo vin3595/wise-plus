@@ -204,6 +204,12 @@ def issue_bill(db: Session, auth: Auth, order: Order, body: BillCreate) -> Bill:
     audit.record(db, auth.tenant_id, auth.user_id, "create", "bill", bill.id,
                  after={"invoice_no": inv, "total_paise": calc.total_paise, "modes": modes,
                         "approved_by": str(approver) if approver else None})
+    # wise-plus: a round held while the bill screen was open goes to the kitchen now
+    for k in db.scalars(select(Kot).where(Kot.order_id == order.id, Kot.status == "held")):
+        k.status = "new"
+    db.flush()
+    from ..services.orders import refresh_order_status
+    refresh_order_status(db, order)
     return bill
 
 

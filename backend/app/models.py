@@ -431,7 +431,7 @@ class Kot(Base, Timestamps):
     print_claim_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         UniqueConstraint("outlet_id", "business_date", "kot_no"),
-        CheckConstraint("status in ('new','preparing','ready','served','cancelled')", name="ck_kot_status"),
+        CheckConstraint("status in ('held','new','preparing','ready','served','cancelled')", name="ck_kot_status"),
         Index("ix_kots_outlet_status", "outlet_id", "status"),
         Index("ix_kots_outlet_day_status", "outlet_id", "business_date", "status"),     # kitchen screens
     )

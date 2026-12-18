@@ -81,7 +81,7 @@ def print_jobs(key: str, station: str = Query(pattern=STATION_ID),
                 area_filter = or_(area_filter, Kot.prep_area_id.is_(None))
             today = business_date()
             todo = or_(
-                and_(Kot.printed_at.is_(None), Kot.status != "cancelled"),
+                and_(Kot.printed_at.is_(None), Kot.status.not_in(("cancelled", "held"))),
                 Kot.reprint_pending.is_(True),
                 and_(Kot.status == "cancelled", Kot.printed_at.is_not(None), Kot.cancel_printed_at.is_(None)),
             )

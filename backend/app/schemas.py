@@ -538,6 +538,8 @@ class OrderCreate(BaseModel):
     customer_name: str | None = Field(default=None, max_length=60)
     notes: str | None = Field(default=None, max_length=200)
     items: list[OrderLineIn] = Field(min_length=1, max_length=100)
+    # wise-plus: "Other…" payment opens the bill screen first; hold the kitchen slip until the bill is saved
+    hold: bool = False
 
 
 class QuoteIn(BaseModel):
