@@ -18,7 +18,7 @@ interface Session {
   setDeviceOutlet: (id: string | null) => void;
   signedIn: (t: TokenOut) => Promise<void>;
   signOut: () => void;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<Me | null | undefined>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -72,10 +72,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      setMe(await api<Me>("/tenant/me"));
+      const m = await api<Me>("/tenant/me");
+      setMe(m);
+      return m;
     } catch {
       setMe(null);
     }
+    return null;
   }, []);
 
   const signOut = useCallback(() => {
@@ -94,7 +97,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           localStorage.removeItem(LOGIN_ID_KEY);
         }
       }
-      await refresh();
+      const m = await refresh();
+      // The name and look follow the restaurant this device is signed in to, not an ID saved on it earlier
+      if (m && m.tenant.login_id !== id) {
+        try { await loadBranding(m.tenant.login_id); } catch { /* keep what we have */ }
+      }
       setLoading(false);
     })();
   }, [loadBranding, refresh, signOut]);
