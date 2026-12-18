@@ -420,3 +420,11 @@ tr.cancelled td .small { text-decoration: none; }
 .back-btn { display: inline-flex; align-items: center; gap: 0.1rem; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 650; padding: 0.35rem 0.4rem 0.35rem 0.1rem; border-radius: 8px; cursor: pointer; flex: none; }
 .back-btn:hover { background: var(--bg); }
 @media (max-width: 759px) { .back-label { display: none; } .topbar:has(.back-btn) .brand-mark strong { display: none; } }
+
+/* Phone top bar: a long restaurant name stays on one line (smaller, then "…") instead of losing its second word */
+.topbar .brand-mark { min-width: 0; }
+.topbar .brand-mark strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 759px) { .shell.has-side .topbar .brand-mark { max-width: 68%; } .topbar .brand-mark strong { font-size: 0.92rem; letter-spacing: -0.01em; } }
+/* Phone menu: the name and the Login ID under it both show */
+.drawer-top .side-label { display: flex; flex-direction: column; min-width: 0; }
+.drawer-top .side-label .side-ver { font-size: 0.8rem; }
