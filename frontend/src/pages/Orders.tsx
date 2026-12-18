@@ -320,7 +320,7 @@ export default function Orders() {
       const orderId = newId();
       let order: Order;
       try {
-        order = await placeOrder(orderId);
+        order = await placeOrder(orderId, !addingTo);   // held: the kitchen gets it only once the bill is saved
       } catch (e) {
         if (!isOffline(e)) throw e;
         goOffline();
@@ -337,8 +337,10 @@ export default function Orders() {
         showBill(bill);
         setRefresh((n) => n + 1);
       } catch (e) {
-        resetCart();
-        setBilling(order); // the order reached the kitchen; finish the bill in the full dialog
+        // the bill didn't save (no shift open, PIN needed…): nothing went to the kitchen yet. Finish it in the
+        // full screen; closing that screen drops the order and keeps the cart.
+        if (!addingTo) setHeldOrder(order.id); else resetCart();
+        setBilling(order);
         throw e;
       }
     });
@@ -346,15 +348,15 @@ export default function Orders() {
   /** UPI that confirms itself: send the order, show this bill's own QR, the bill prints when the money lands. */
   function upiAutoPay() {
     run(async () => {
-      const order = await placeOrder();
+      const order = await placeOrder(newId(), !addingTo);   // goes to the kitchen when the QR request starts
       setSent(order);
       try {
         const req = await api<UpiReq>("/upi/requests", { body: { order_id: order.id, bill_id: newId(), loyalty, customer: { name: customer || null, phone: declined ? null : phone, declined } } });
         resetCart();
         setUpiReq(req);
       } catch (e) {
-        resetCart();
-        setBilling(order); // the kitchen has it; take UPI on the outlet QR in the full dialog
+        if (!addingTo) setHeldOrder(order.id); else resetCart();
+        setBilling(order); // nothing in the kitchen yet; take UPI on the outlet QR in the full dialog
         throw e;
       }
     });
@@ -362,7 +364,7 @@ export default function Orders() {
   /** Card machine linked: send the order, push the amount to this counter's machine, bill when approved. */
   function cardAutoPay(existing?: Order) {
     run(async () => {
-      const order = existing ?? (await placeOrder());
+      const order = existing ?? (await placeOrder(newId(), !addingTo));   // to the kitchen when the machine is asked
       if (!existing) setSent(order);
       if (!existing) lastCard.current = { customer: { name: customer || null, phone: declined ? null : phone, declined }, loyalty };
       const tid = myTerminal();
@@ -372,7 +374,7 @@ export default function Orders() {
         if (!existing) resetCart();
         setCardReq(req);
       } catch (e) {
-        if (!existing) resetCart();
+        if (!existing && !addingTo) setHeldOrder(order.id); else if (!existing) resetCart();
         setBilling(order);
         throw e;
       }
