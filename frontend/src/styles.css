@@ -1299,3 +1299,9 @@ i.dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 3px
 .pinpad-keys button { height: 48px; font-size: 1.25rem; font-weight: 600; border: 1px solid var(--line, #ccc); border-radius: 10px; background: var(--card, #fff); color: inherit; cursor: pointer; }
 .pinpad-keys button:active { transform: scale(0.96); }
 .pinpad-keys .pinpad-fn { font-size: 0.85rem; font-weight: 500; }
+
+/* A newer build is live: one tap to load it */
+.update-bar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 9999;
+  background: #12808f; color: #fff; border: 0; border-radius: 999px; padding: 0.6rem 1.1rem; font-size: 0.95rem;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.25); cursor: pointer; max-width: calc(100vw - 24px); }
+@media print { .update-bar { display: none !important; } }

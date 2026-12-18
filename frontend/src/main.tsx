@@ -13,6 +13,7 @@ import "./theme.css";
 import "./shell.css";
 import { startHaptics } from "./haptics";
 import { catchInstallPrompt, InstallPrompt } from "./components/InstallApp";
+import UpdateBar from "./components/UpdateBar";
 
 catchInstallPrompt();
 startHaptics();
@@ -27,6 +28,7 @@ createRoot(document.getElementById("root")!).render(
       <SessionProvider>
         <App />
         <InstallPrompt />
+        <UpdateBar />
       </SessionProvider>
     </BrowserRouter>
   </StrictMode>
