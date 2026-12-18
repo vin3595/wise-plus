@@ -402,6 +402,7 @@ export interface Bill extends BillPreview {
   outlet: { name: string; legal_name: string; address: string | null; gstin: string | null; fssai: string | null;
     phone: string | null; footer: string | null; logo_url: string | null; brand: string };
   upi_link: string | null;
+  print_qr?: string | null;
   revision?: number;
   edited_at?: string | null;
   locked?: boolean;

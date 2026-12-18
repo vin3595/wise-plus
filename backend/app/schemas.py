@@ -804,6 +804,7 @@ class BillOut(BillPreviewOut):
     cancelled_at: datetime | None = None
     outlet: dict = {}                   # name, address, gstin, fssai, phone, footer for the printed bill
     upi_link: str | None = None
+    print_qr: str | None = None   # wise-plus: UPI QR printed on every bill (outlet UPI ID, bill total)
     pay_qr: str | None = None              # e-bill: UPI QR for a cash bill (paying it turns the bill to UPI)
     revision: int = 1                   # >1: corrected after issue (printed as "Revised")
     edited_at: datetime | None = None

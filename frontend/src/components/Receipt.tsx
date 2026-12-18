@@ -115,7 +115,7 @@ export function PrintBill({ bill, onDone }: { bill: Bill; onDone: () => void }) 
     if (qr === undefined || started.current) return;
     started.current = true;             // print once, however often the screen redraws
     void withPrintLock(async () => {
-      const payQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.upi_link : null) || null;
+      const payQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.print_qr || bill.upi_link : null) || null;
       if (rawbtOn()) {   // Android + RawBT app: straight to the printer, no dialog
         printRawbt(billBytes(bill, payQr, rawbtPaper()));
         await paintDelay(1200);
@@ -133,7 +133,7 @@ export function PrintBill({ bill, onDone }: { bill: Bill; onDone: () => void }) 
       await printNow("bill");
     }).finally(() => done.current());
   }, [qr]);
-  const shownQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.upi_link : null) || null;
+  const shownQr = qr || (bill.status !== "cancelled" && !bill.training ? bill.print_qr || bill.upi_link : null) || null;
   return show ? createPortal(<div id="print-root"><Receipt bill={bill} payQr={shownQr} /></div>, document.body) : null;
 }
 

@@ -141,6 +141,8 @@ def bill_out(db: Session, bill: Bill) -> BillOut:
                 "gstin": outlet.gstin or tenant.gstin, "fssai": outlet.fssai, "phone": outlet.phone,
                 "footer": outlet.bill_footer, "logo_url": tenant.logo_url, "brand": tenant.app_name or tenant.name},
         upi_link=upi_link(outlet, tenant, upi_due, bill.invoice_no) if upi_due else None,
+        print_qr=upi_link(outlet, tenant, bill.total_paise, bill.invoice_no)
+        if bill.status != "cancelled" and not outlet.is_training else None,
         revision=bill.revision, edited_at=bill.edited_at,
         locked=bool(tenant.bills_locked_through and bill.business_date <= tenant.bills_locked_through),
     )
