@@ -414,7 +414,7 @@ tr.cancelled td .small { text-decoration: none; }
 .wa-tick.wa-failed { color: var(--berry, #be123c); }
 .wa-warn { margin: 0.3rem 0; font-size: 0.85rem; color: var(--berry, #be123c); font-weight: 600; }
 .side-ver { display: block; font-size: 0.7rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.side-narrow .side-ver { display: none; }
+.side-narrow .side .side-ver { display: none; }
 
 /* ‹ Back in the top bar: always a way back to the list or the previous screen */
 .back-btn { display: inline-flex; align-items: center; gap: 0.1rem; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 650; padding: 0.35rem 0.4rem 0.35rem 0.1rem; border-radius: 8px; cursor: pointer; flex: none; }
@@ -428,3 +428,5 @@ tr.cancelled td .small { text-decoration: none; }
 /* Phone menu: the name and the Login ID under it both show */
 .drawer-top .side-label { display: flex; flex-direction: column; min-width: 0; }
 .drawer-top .side-label .side-ver { font-size: 0.8rem; }
+.drawer-top .side-brand strong { white-space: normal; overflow: visible; line-height: 1.2; font-size: 1.02rem; }
+@media (max-width: 759px) { .topbar .brand-mark strong { white-space: normal; line-height: 1.1; font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
