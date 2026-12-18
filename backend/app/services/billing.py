@@ -83,6 +83,16 @@ def open_shift(db: Session, outlet_id: uuid.UUID, user_id: uuid.UUID) -> Shift |
                                          Shift.status == "open"))
 
 
+def billing_shift(db: Session, outlet_id: uuid.UUID, user_id: uuid.UUID, role: str) -> Shift | None:
+    """The shift a bill goes into. A cashier bills into their own shift. An owner or manager with no shift of
+    their own bills into the shift already open at the outlet (one cash drawer: the cashier's), so they never
+    have to open a second shift just to ring up a bill."""
+    own = open_shift(db, outlet_id, user_id)
+    if own is not None or role not in ("owner", "manager"):
+        return own
+    return db.scalar(select(Shift).where(Shift.outlet_id == outlet_id, Shift.status == "open").order_by(Shift.opened_at.desc()))
+
+
 def save_bill(db: Session, bill: Bill, rows: list[Row], calc: BillCalc, payments: list[tuple[str, int, str | None]]) -> None:
     db.add(bill)
     db.flush()

@@ -24,7 +24,7 @@ from ..schemas import (
 from ..services import alerts, audit, cash_alerts, loyalty, sms, stock
 from ..services.approval import verify_manager_pin
 from ..services.billing import (
-    approval_reasons, bill_out, billable_rows, fy_counter_date, open_shift, preview, save_bill, shift_out, to_discount,
+    approval_reasons, bill_out, billable_rows, fy_counter_date, billing_shift, open_shift, preview, save_bill, shift_out, to_discount,
 )
 from ..services.orders import next_number, order_out
 from .common import get_or_404
@@ -138,7 +138,7 @@ def issue_bill(db: Session, auth: Auth, order: Order, body: BillCreate) -> Bill:
     """Validate and save a GST bill for an order. Shared by the counter and kiosk/QR acceptance."""
     if db.scalar(select(Bill.id).where(Bill.order_id == order.id, Bill.status == "paid")) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This order is already billed")
-    shift = open_shift(db, order.outlet_id, auth.user_id)
+    shift = billing_shift(db, order.outlet_id, auth.user_id, auth.role.value if hasattr(auth.role, "value") else str(auth.role))
     if shift is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Open your shift before billing")
     tenant = db.get(Tenant, auth.tenant_id)
@@ -299,7 +299,7 @@ def cancel_order(order_id: uuid.UUID, body: CancelIn, auth: Auth = Depends(requi
 @router.get("/shifts/current", response_model=ShiftOut | None)
 def current_shift(outlet_id: uuid.UUID, auth: Auth = Depends(require(Perm.billing)), db: Session = Depends(get_db)):
     ensure_outlet_access(db, auth, outlet_id)
-    shift = open_shift(db, outlet_id, auth.user_id)
+    shift = billing_shift(db, outlet_id, auth.user_id, auth.role.value if hasattr(auth.role, "value") else str(auth.role))
     # Blind count: a cashier doesn't see what the drawer should hold, so the count can't be made to match.
     return shift_out(db, shift, blind=not _sees_cash(auth)) if shift else None
 

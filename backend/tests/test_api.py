@@ -1828,3 +1828,34 @@ def test_other_payment_holds_kitchen_slip_until_bill_saved(client):
     # 3. a normal order (no hold) still goes straight to the kitchen
     client.post("/api/orders", headers=h(tok), json={**body, "hold": False})
     assert len(kds()) == 2
+
+
+def test_owner_bills_into_the_cashiers_open_shift(client):
+    """One cash drawer: the cashier opens the shift; the owner, with no shift of their own, bills into it
+    instead of being asked to open a second one."""
+    t = signup(client, "shiftshare", "9829000088")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Express", "code": "EX"}).json()["id"]
+    cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
+    v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Vanilla",
+                    "variants": [{"name": "Regular", "price_paise": 11000}]}).json()["variants"][0]["id"]
+    assert client.get(f"/api/shifts/current?outlet_id={oid}", headers=h(tok)).json() is None
+    r = client.post("/api/users", headers=h(tok), json={"name": "Shailesh", "role": "cashier", "pin": "482915", "outlet_ids": [oid]})
+    assert r.status_code == 201, r.text
+    login = client.get("/api/tenant/me", headers=h(tok)).json()["tenant"]["login_id"]
+    ctok = client.post("/api/auth/pin", json={"login_id": login, "outlet_id": oid, "pin": "482915"}).json()["token"]
+    sh = client.post("/api/shifts", json={"outlet_id": oid, "opening_cash_paise": 100000}, headers=h(ctok))
+    assert sh.status_code == 201, sh.text
+    # the owner now sees that shift and bills into it
+    cur = client.get(f"/api/shifts/current?outlet_id={oid}", headers=h(tok)).json()
+    assert cur and cur["id"] == sh.json()["id"]
+    o = client.post("/api/orders", headers=h(tok), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}]}).json()
+    b = client.post("/api/bills", headers=h(tok), json={"order_id": o["id"], "payments": [{"mode": "cash", "amount_paise": 11000}]})
+    assert b.status_code == 201, b.text
+    # the bill sits in the cashier's shift: its drawer now expects the cash
+    from app.db import system_session
+    from app.models import Bill
+    import uuid as _u
+    with system_session() as db:
+        assert str(db.get(Bill, _u.UUID(b.json()["id"])).shift_id) == sh.json()["id"]
