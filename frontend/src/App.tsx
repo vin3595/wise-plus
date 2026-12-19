@@ -98,7 +98,7 @@ function Shell({ children }: { children: ReactNode }) {
     { label: "Suppliers", section: "Buying", pages: [["/dues", "Supplier dues", has("bills") && can("reports.view")],
       ["/purchase-bills", "Purchase bills", (has("stock") || has("bills")) && can("inventory.manage")], ["/bill-keeper", "Bill keeper", has("bills") && can("inventory.manage")]] },
     // Selling: walk-in customers and business customers
-    { label: "Customers", section: "Selling", pages: [["/customers", "Customers", pos && can("loyalty.manage")], ["/feedback", "Feedback", pos && can("reports.view")], ["/offers", "WhatsApp offers", pos && can("menu.view")], ["/broadcast", "WhatsApp broadcast", pos && can("loyalty.manage")]] },
+    { label: "Customers", section: "Selling", pages: [["/customers", "Customers & dues", pos && (can("loyalty.manage") || can("billing"))], ["/feedback", "Feedback", pos && can("reports.view")], ["/offers", "WhatsApp offers", pos && can("menu.view")], ["/broadcast", "WhatsApp broadcast", pos && can("loyalty.manage")]] },
     { label: "B2B invoices", section: "Selling", pages: [["/invoices", "B2B invoices", has("invoices") && can("invoices.manage")]] },
     // Accounts: numbers, banks and the CA
     { label: "Reports & accounts", section: "Accounts", pages: [["/reports", "Reports", can("reports.view")], ["/accounts", "Accounts and Tally", can("reports.view")],

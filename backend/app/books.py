@@ -114,6 +114,8 @@ def cash_vouchers(db: Session, outlets, d1: date, d2: date, ledgers: dict, accts
         note = m.note or m.reason
         if m.reason and m.reason.startswith("Refund CN/"):
             continue                    # in the credit note voucher
+        if m.purpose == "due":
+            continue                    # a customer paying back a due: its own Receipt (dues.due_receipt_vouchers)
         if m.kind == "out":
             if m.purpose == "expense":
                 v = Voucher("Payment", day, num, f"Cash expense: {note}", payee=(m.paid_to or None))

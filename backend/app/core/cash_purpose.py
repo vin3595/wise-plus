@@ -6,12 +6,12 @@ a supplier payment, or something else. Into the drawer: an owner top-up, change 
 from __future__ import annotations
 
 OUT = ("expense", "drawing", "supplier", "other")
-IN = ("topup", "change", "other")
+IN = ("topup", "change", "other", "due")
 HANDED = ("owner", "bank")
 DEFAULT_CATEGORIES = ("Milk", "Ice", "Fruits", "Groceries", "Packaging", "Gas", "Staff food / tea", "Transport",
                       "Repairs", "Cleaning", "Electricity", "Other")
 
-LABEL = {"expense": "Expense", "drawing": "Drawing", "supplier": "Paid to supplier", "topup": "Owner top-up",
+LABEL = {"expense": "Expense", "drawing": "Drawing", "supplier": "Paid to supplier", "topup": "Owner top-up", "due": "Customer paid due",
          "change": "Change from bank", "other": "Other"}
 
 

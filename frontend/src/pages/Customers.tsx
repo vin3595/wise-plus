@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { formatPaise, inputToPaise, paiseToInput } from "../money";
 import { Button, Card, ErrorText, Field, Input, Select, useAction, Tab, Tabs } from "../ui";
+import { useSession } from "../session";
+import DuesTab from "./Dues.customers";
 
 interface Rules { mode: "off" | "points" | "stamps" | "both"; earn_bp: number; min_bill_paise: number; redeem_min_paise: number; max_redeem_bp: number; expiry_days: number;
   stamp_min_paise: number; stamps_needed: number; reward_paise: number; reward_label: string }
@@ -20,6 +22,14 @@ const pct = (bp: number) => String(bp / 100);
 
 /** Loyalty rules and the customer list. */
 export default function Customers() {
+  const { can } = useSession();
+  if (!can("loyalty.manage")) {     // a cashier: dues only
+    return <div className="stack"><h1>Customers</h1><DuesTab /></div>;
+  }
+  return <CustomersFull />;
+}
+
+function CustomersFull() {
   const [r, setR] = useState<Rules | null>(null);
   const [f, setF] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
@@ -49,6 +59,7 @@ export default function Customers() {
     <div className="stack">
       <h1>Customers</h1>
       <Tabs id="customers">
+      <Tab label="Dues"><DuesTab /></Tab>
       <Tab label="Customers">
       <Card title={`Customers (${list.length})`}>
         <div className="row">

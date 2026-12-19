@@ -1859,3 +1859,64 @@ def test_owner_bills_into_the_cashiers_open_shift(client):
     import uuid as _u
     with system_session() as db:
         assert str(db.get(Bill, _u.UUID(b.json()["id"])).shift_id) == sh.json()["id"]
+
+
+def test_customer_dues_old_balance_credit_bills_and_payments(client):
+    """Khata: old balance + credit bills - money received. Cash received goes into the shift; Tally gets a
+    Receipt against Credit Customers."""
+    t = signup(client, "khatatest", "9829000099")
+    tok = t["token"]
+    brand_id = client.get("/api/tenant/brands", headers=h(tok)).json()[0]["id"]
+    oid = client.post("/api/tenant/outlets", headers=h(tok), json={"brand_id": brand_id, "name": "Express", "code": "EX"}).json()["id"]
+    cat = client.post("/api/menu/categories", json={"brand_id": brand_id, "name": "Shakes"}, headers=h(tok)).json()["id"]
+    v = client.post("/api/menu/items", headers=h(tok), json={"brand_id": brand_id, "category_id": cat, "name": "Vanilla",
+                    "variants": [{"name": "Regular", "price_paise": 11000}]}).json()["variants"][0]["id"]
+    sh = client.post("/api/shifts", json={"outlet_id": oid, "opening_cash_paise": 100000}, headers=h(tok)).json()
+
+    # old balance for Ramesh, then a credit bill to him
+    r = client.post("/api/dues/opening", headers=h(tok), json={"phone": "98290 12345", "name": "Ramesh", "amount_paise": 50000})
+    assert r.status_code == 201, r.text
+    o = client.post("/api/orders", headers=h(tok), json={"outlet_id": oid, "order_type": "takeaway", "items": [{"variant_id": v}],
+                                                       "customer_name": "Ramesh"}).json()
+    b = client.post("/api/bills", headers=h(tok), json={"order_id": o["id"], "customer": {"phone": "9829012345", "name": "Ramesh"},
+                                                      "payments": [{"mode": "due", "amount_paise": 11000}]})
+    assert b.status_code == 201, b.text
+    lst = client.get("/api/dues", headers=h(tok)).json()
+    ram = next(c for c in lst["customers"] if c["phone"] == "9829012345")
+    assert ram["balance_paise"] == 61000 and lst["total_owed_paise"] == 61000
+
+    # he pays ₹300 cash and ₹100 UPI; can't pay more than he owes
+    cid = ram["id"]
+    assert client.post(f"/api/dues/{cid}/receive", headers=h(tok), json={"amount_paise": 99999, "mode": "cash", "outlet_id": oid}).status_code == 422
+    assert client.post(f"/api/dues/{cid}/receive", headers=h(tok), json={"amount_paise": 30000, "mode": "cash", "outlet_id": oid}).json()["balance_paise"] == 31000
+    up = client.post(f"/api/dues/{cid}/receive", headers=h(tok), json={"amount_paise": 10000, "mode": "upi", "outlet_id": oid}).json()
+    assert up["balance_paise"] == 21000
+    # the cash is in the drawer count; the UPI isn't
+    cur = client.get(f"/api/shifts/current?outlet_id={oid}", headers=h(tok)).json()
+    assert cur["cash_in_paise"] == 30000 and cur["expected_cash_paise"] == 100000 + 30000
+
+    # statement: oldest first, running balance
+    st = client.get(f"/api/dues/{cid}", headers=h(tok)).json()
+    assert [ln["kind"] for ln in st["lines"]] == ["opening", "bill", "receipt", "receipt"]
+    assert [ln["balance_paise"] for ln in st["lines"]] == [50000, 61000, 31000, 21000] and st["balance_paise"] == 21000
+
+    # a correction, and undoing the UPI receipt
+    assert client.post(f"/api/dues/{cid}/adjust", headers=h(tok), json={"amount_paise": -1000, "note": "rounded off"}).json()["balance_paise"] == 20000
+    assert client.post(f"/api/dues/entries/{up['id']}/void", headers=h(tok), json={"reason": "entered twice"}).status_code == 200
+    assert client.get(f"/api/dues/{cid}", headers=h(tok)).json()["balance_paise"] == 30000
+
+    # Tally: one Receipt for the cash (no second 'cash put in' voucher), credited to Credit Customers
+    from app.core.kds import business_date
+    d = business_date()
+    xml = client.get(f"/api/accounts/tally?kind=cash&date_from={d}&date_to={d}", headers=h(tok)).text
+    assert xml.count("Due received from Ramesh") == 1 and "Credit Customers" in xml and "Cash put in" not in xml
+    # settled customers drop off the list unless asked for
+    client.post(f"/api/dues/{cid}/receive", headers=h(tok), json={"amount_paise": 30000, "mode": "cash", "outlet_id": oid})
+    assert all(c["id"] != cid for c in client.get("/api/dues", headers=h(tok)).json()["customers"])
+    assert any(c["id"] == cid for c in client.get("/api/dues?all=true", headers=h(tok)).json()["customers"])
+    # a cashier can see dues and take money, but not enter old balances
+    client.post("/api/users", headers=h(tok), json={"name": "Asha", "role": "cashier", "pin": "482915", "outlet_ids": [oid]})
+    login = client.get("/api/tenant/me", headers=h(tok)).json()["tenant"]["login_id"]
+    ctok = client.post("/api/auth/pin", json={"login_id": login, "outlet_id": oid, "pin": "482915"}).json()["token"]
+    assert client.get("/api/dues", headers=h(ctok)).status_code == 200
+    assert client.post("/api/dues/opening", headers=h(ctok), json={"phone": "9829000000", "amount_paise": 100}).status_code == 403
